@@ -27,3 +27,10 @@ window_dump.xml
 .DS_Store
 Thumbs.db
 .env
+
+# Secrets and local emulator settings (never commit real values)
+.env.*
+!.env.example
+functions/.env.local
+functions/.secret.local
+functions/.runtimeconfig.json

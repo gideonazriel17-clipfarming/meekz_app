@@ -6,6 +6,7 @@ export 'models/game_result.dart';
 export 'models/result_summary.dart';
 export 'models/risk_classification.dart';
 export 'models/screening_session.dart';
+export 'services/ai_explanation_client.dart';
 export 'services/auth_service.dart';
 export 'services/child_profile_service.dart';
 export 'services/game_result_service.dart';

@@ -196,6 +196,7 @@ service cloud.firestore {
         && request.resource.data.disclaimer is string;
 
       allow update: if isOwner(resource.data.userId)
+        && resource.data.generatedBy != 'ai'
         && request.resource.data.userId == resource.data.userId
         && request.resource.data.summaryId == summaryId
         && request.resource.data.explanationText is string

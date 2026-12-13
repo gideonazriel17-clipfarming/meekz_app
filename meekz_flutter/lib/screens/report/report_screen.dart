@@ -61,11 +61,11 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
         sessionId: widget.sessionId,
       );
 
-      // Get or generate template summary
+      // Get or generate the summary (AI explanation, with template fallback)
       var summary = await ResultSummaryService()
           .getSummaryForSession(userId: uid, sessionId: widget.sessionId);
 
-      summary ??= await ResultSummaryService().generateTemplateSummary(
+      summary ??= await ResultSummaryService().generateSummary(
         userId: uid,
         sessionId: widget.sessionId,
         classificationId: classification.classificationId,

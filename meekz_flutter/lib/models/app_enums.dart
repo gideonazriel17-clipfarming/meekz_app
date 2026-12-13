@@ -42,6 +42,7 @@ enum ReliabilityFlag {
 enum SummaryGenerator {
   ruleBased,
   template,
+  ai,
 }
 
 extension AdultRoleFirestore on AdultRole {
@@ -163,6 +164,8 @@ extension SummaryGeneratorFirestore on SummaryGenerator {
         return 'rule_based';
       case SummaryGenerator.template:
         return 'template';
+      case SummaryGenerator.ai:
+        return 'ai';
     }
   }
 
