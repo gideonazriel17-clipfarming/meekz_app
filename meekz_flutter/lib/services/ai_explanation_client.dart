@@ -54,6 +54,9 @@ class AiExplanationClient {
 
   static const String functionName = 'generateExplanation';
 
+  /// Must match the region set in functions/index.js (next to the database).
+  static const String functionsRegion = 'asia-southeast1';
+
   final Duration timeout;
   final ExplanationCallable? _callable;
 
@@ -91,7 +94,8 @@ class AiExplanationClient {
   }
 
   static Future<Object?> _callFirebase(Map<String, Object?> data) async {
-    final callable = FirebaseFunctions.instance.httpsCallable(
+    final callable = FirebaseFunctions.instanceFor(region: functionsRegion)
+        .httpsCallable(
       functionName,
       options: HttpsCallableOptions(timeout: defaultTimeout),
     );

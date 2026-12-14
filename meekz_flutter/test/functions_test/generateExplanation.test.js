@@ -387,3 +387,18 @@ test('callOpenRouter treats finish_reason "length" as a failure', async () => {
   const text = await t.callOpenRouter({apiKey: 'k', model: 'm', messages: [], fetchImpl: make('stop')});
   assert.equal(text, 'Some text.');
 });
+
+// --- deployment region --------------------------------------------------------
+
+test('the function and the Flutter client use the same region', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dart = fs.readFileSync(
+    path.join(__dirname, '../../lib/services/ai_explanation_client.dart'),
+    'utf8'
+  );
+  const match = dart.match(/functionsRegion\s*=\s*'([a-z0-9-]+)'/);
+  assert.ok(match, 'functionsRegion not found in the Dart client');
+  assert.deepEqual(index.generateExplanation.__endpoint.region, [match[1]]);
+  assert.equal(match[1], 'asia-southeast1');
+});

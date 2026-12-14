@@ -35,7 +35,10 @@ const templates = {
   zh: require('./templates/zh'),
 };
 
-setGlobalOptions({maxInstances: 10});
+// Same region as the Firestore database (asia-southeast1, Singapore) so the
+// function reads and writes it over a short hop. The Flutter client must call
+// the same region (see AiExplanationClient.functionsRegion).
+setGlobalOptions({maxInstances: 10, region: 'asia-southeast1'});
 initializeApp();
 
 // Secret: set with `firebase functions:secrets:set OPENROUTER_API_KEY`.
