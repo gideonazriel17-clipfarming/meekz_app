@@ -232,6 +232,12 @@ function validateAiText(raw, language) {
     return {ok: false, reason: 'format'};
   }
 
+  // A complete explanation ends with a full stop, question or exclamation mark.
+  // This catches answers the model cut off in the middle of a sentence.
+  if (!/[.!?。！？]$/.test(text)) {
+    return {ok: false, reason: 'incomplete'};
+  }
+
   const cjkCount = (text.match(CJK) || []).length;
   const visibleCount = text.replace(/\s/g, '').length;
   const cjkRatio = visibleCount === 0 ? 0 : cjkCount / visibleCount;
@@ -274,9 +280,11 @@ async function callOpenRouter({apiKey, model, messages, signal, fetchImpl = fetc
     throw new Error(`OpenRouter HTTP ${response.status}`);
   }
   const json = await response.json();
-  const content = json && json.choices && json.choices[0] && json.choices[0].message
-    ? json.choices[0].message.content
-    : undefined;
+  const choice = json && json.choices && json.choices[0];
+  if (choice && choice.finish_reason === 'length') {
+    throw new Error('OpenRouter output was cut off');
+  }
+  const content = choice && choice.message ? choice.message.content : undefined;
   if (typeof content !== 'string') {
     throw new Error('OpenRouter returned no text');
   }

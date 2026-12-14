@@ -341,3 +341,49 @@ test('the API key never appears in error messages', async () => {
     assert.ok(!String(error.message).includes('sk-super-secret'));
   }
 });
+
+// --- cut-off answers (found by the model comparison) ------------------------
+
+test('answers cut off mid-sentence are rejected as incomplete', () => {
+  const cutOff = [
+    ['en', 'The activities show moderate learning-related indicators in reading and attention, and low in'],
+    ['ms', 'Aktiviti menunjukkan petunjuk pembelajaran yang sederhana dalam bacaan dan perhatian, manakala petunjuk nombor adalah'],
+    ['zh', '已完成的活动显示，阅读和注意力方面的学习相关指标为中等，数字方面较'],
+  ];
+  for (const [language, text] of cutOff) {
+    assert.deepEqual(t.validateAiText(text, language), {ok: false, reason: 'incomplete'}, language);
+  }
+});
+
+test('complete answers ending in . ! ? 。 ！ ？ are accepted', () => {
+  const base = 'The activities show moderate learning-related indicators in reading and attention today';
+  for (const end of ['.', '!', '?']) {
+    assert.equal(t.validateAiText(base + end, 'en').ok, true, end);
+  }
+  const zh = '已完成的活动显示，阅读和注意力方面的学习相关指标为中等，数字方面较低';
+  for (const end of ['。', '！', '？']) {
+    assert.equal(t.validateAiText(zh + end, 'zh').ok, true, end);
+  }
+});
+
+test('a cut-off AI answer falls back to the template and is never saved', async () => {
+  const {handler, calls} = setup({
+    aiReply: 'The activities show moderate learning-related indicators in reading and attention, and low in',
+  });
+  const result = await call(handler, {classificationId: 'class-1', language: 'en'});
+  assert.equal(result.generatedBy, 'template');
+  assert.equal(calls.saved[0].explanationText, templates.en.explanation.moderate);
+});
+
+test('callOpenRouter treats finish_reason "length" as a failure', async () => {
+  const make = (finishReason) => async () => ({
+    ok: true,
+    json: async () => ({choices: [{finish_reason: finishReason, message: {content: 'Some text.'}}]}),
+  });
+  await assert.rejects(
+    t.callOpenRouter({apiKey: 'k', model: 'm', messages: [], fetchImpl: make('length')}),
+    /cut off/
+  );
+  const text = await t.callOpenRouter({apiKey: 'k', model: 'm', messages: [], fetchImpl: make('stop')});
+  assert.equal(text, 'Some text.');
+});

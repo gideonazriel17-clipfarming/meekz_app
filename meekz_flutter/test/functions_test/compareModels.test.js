@@ -145,3 +145,18 @@ test('median and argument parsing', () => {
   assert.deepEqual(tool.parseArgs(['a/b', 'c/d', '--out', 'r.md']), {models: ['a/b', 'c/d'], out: 'r.md'});
   assert.deepEqual(tool.parseArgs([]), {models: [], out: null});
 });
+
+test('the report lists every failed case with its reason', async () => {
+  const runs = await tool.runComparison({
+    models: ['vendor/partial'],
+    apiKey: 'k',
+    fetchImpl: fakeFetch(async (model, language) =>
+      language === 'ms' ? {text: 'Terlalu pendek.'} : {text: GOOD[language]}
+    ),
+  });
+  const report = tool.formatReport(runs);
+  assert.match(report, /Failed cases:/);
+  assert.match(report, /- low-ms: rejected_length/);
+  assert.match(report, /- high-ms: rejected_length/);
+  assert.ok(!/- low-en:/.test(report));
+});

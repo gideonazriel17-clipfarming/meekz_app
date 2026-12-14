@@ -252,6 +252,16 @@ function formatReport(runs) {
         lines.push(`  ${r.text}`);
       }
     }
+    const failedCases = run.results.filter((x) => !x.ok);
+    if (failedCases.length > 0) {
+      lines.push('');
+      lines.push('Failed cases:');
+      for (const r of failedCases) {
+        const detail = r.detail ? ` (${r.detail})` : '';
+        const snippet = r.text ? ` | ${r.text.replace(/\s+/g, ' ').slice(0, 160)}` : '';
+        lines.push(`- ${r.id}: ${r.reason}${detail}${snippet}`);
+      }
+    }
     if (s.passed === 0) {
       lines.push('');
       lines.push('No case passed for this model.');
