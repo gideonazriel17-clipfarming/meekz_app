@@ -81,7 +81,12 @@ function maxAgeSeconds(cacheControl) {
  * @param {Function} [options.now] Returns milliseconds; injected in tests.
  * @returns {(token: string) => Promise<{uid: string}>}
  */
-export function createTokenVerifier({projectId, fetchImpl = fetch, now = () => Date.now()}) {
+export function createTokenVerifier({
+  projectId,
+  // Looked up at call time, not captured once, so the current fetch is always used.
+  fetchImpl = (url, init) => fetch(url, init),
+  now = () => Date.now(),
+}) {
   if (typeof projectId !== 'string' || projectId === '') {
     throw new Error('FIREBASE_PROJECT_ID is not set');
   }
