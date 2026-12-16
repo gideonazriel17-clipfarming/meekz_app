@@ -1,0 +1,283 @@
+/**
+ * Explanation logic for the Meekz Worker.
+ *
+ * COPIED FROM functions/index.js (lines 49-295, commit b3c2049) so the Worker
+ * behaves exactly like the original Cloud Function. index.js cannot be
+ * imported here because it starts Firebase Admin and Cloud Functions when it
+ * loads, and those do not run on Cloudflare.
+ *
+ * Only two mechanical changes were made:
+ *   1. require() became import.
+ *   2. Firebase's HttpsError became ExplainError (same `code` and `message`).
+ *
+ * test/functions_test/workerParity.test.js runs the same inputs through both
+ * copies and fails if they ever differ. If you change one copy, change both.
+ *
+ * The safety filter and templates are NOT copied: they are imported from
+ * ../../functions so there is only one version of each.
+ */
+
+import safetyFilter from '../../functions/safety/safetyFilter.js';
+import en from '../../functions/templates/en.js';
+import ms from '../../functions/templates/ms.js';
+import zh from '../../functions/templates/zh.js';
+
+const {isSafe} = safetyFilter;
+const templates = {en, ms, zh};
+
+/** Stand-in for Firebase's HttpsError: a code such as 'not-found' plus a message. */
+export class ExplainError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'ExplainError';
+    this.code = code;
+  }
+}
+
+export const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+
+// The Flutter app waits 8 seconds. Firestore read + AI call + Firestore write
+// must fit inside that, so the AI gets 6 seconds at most.
+export const AI_TIMEOUT_MS = 6000;
+
+const LANGUAGES = ['en', 'ms', 'zh'];
+const INDICATORS = ['low', 'moderate', 'high', 'inconclusive'];
+const RELIABILITY_FLAGS = ['valid', 'caution', 'invalid'];
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+// Reason codes from RiskClassificationService -> plain facts for the AI.
+// CHAPTER_3_POINT_BASED_SCORING is technical and deliberately left out.
+const OBSERVATIONS = {
+  ACCURACY_MODERATE: 'Answer accuracy in at least one activity was moderate.',
+  ACCURACY_LOW: 'Answer accuracy in at least one activity was low.',
+  ACCURACY_VERY_LOW: 'Answer accuracy in at least one activity was very low.',
+  CONSISTENCY_LOW: 'Some repeated questions were answered differently.',
+  MISSED_PROMPTS_MODERATE: 'A few prompts were missed.',
+  MISSED_PROMPTS_HIGH: 'Several prompts were missed.',
+  TASK_INCOMPLETE: 'At least one activity was not completed.',
+  RANDOM_RESPONSE_PATTERN:
+    'Some answers looked rushed or random, which can reduce reliability.',
+  LONG_INACTIVITY: 'There were long pauses during the activities.',
+  DOMAIN_NOT_ASSESSED: 'At least one area was not assessed.',
+  DOMAIN_INSUFFICIENT_DATA: 'At least one area had too little data.',
+  PARTIAL_SCREENING_RESULT: 'The screening was only partly completed.',
+};
+
+const LANGUAGE_NAMES = {
+  en: 'English',
+  ms: 'Bahasa Melayu',
+  zh: 'Simplified Chinese (简体中文)',
+};
+
+const LEVEL_WORDS = {
+  en: {low: 'low', moderate: 'moderate', high: 'high', inconclusive: 'inconclusive'},
+  ms: {low: 'rendah', moderate: 'sederhana', high: 'tinggi', inconclusive: 'belum muktamad'},
+  zh: {low: '较低', moderate: '中等', high: '较高', inconclusive: '尚不明确'},
+};
+
+// ---------------------------------------------------------------------------
+// Pure helpers (all unit-tested)
+// ---------------------------------------------------------------------------
+
+/**
+ * Mirrors TemplateExplanationService in the Dart app:
+ * invalid reliability or inconclusive result -> "inconclusive" text,
+ * caution reliability -> "caution" text, otherwise the indicator level.
+ */
+export function pickTemplateKey(overallIndicator, reliabilityFlag) {
+  if (reliabilityFlag === 'invalid' || overallIndicator === 'inconclusive') {
+    return 'inconclusive';
+  }
+  if (reliabilityFlag === 'caution') {
+    return 'caution';
+  }
+  return overallIndicator;
+}
+
+export function buildTemplateResult(language, overallIndicator, reliabilityFlag) {
+  const template = templates[language];
+  const key = pickTemplateKey(overallIndicator, reliabilityFlag);
+  return {
+    explanationText: template.explanation[key],
+    recommendationText: template.recommendation[key],
+    disclaimer: template.disclaimer,
+  };
+}
+
+export function parseInput(data) {
+  if (!data || typeof data !== 'object') {
+    throw new ExplainError('invalid-argument', 'Request data is required.');
+  }
+  const language = data.language === undefined ? 'en' : data.language;
+  if (typeof data.classificationId !== 'string' || !ID_PATTERN.test(data.classificationId)) {
+    throw new ExplainError('invalid-argument', 'A valid classificationId is required.');
+  }
+  if (!LANGUAGES.includes(language)) {
+    throw new ExplainError('invalid-argument', 'Language must be en, ms or zh.');
+  }
+  return {classificationId: data.classificationId, language};
+}
+
+/** Validates the stored classification and keeps only the fields we need. */
+export function parseClassification(doc) {
+  const fields = ['literacyIndicator', 'numeracyIndicator', 'attentionIndicator', 'overallIndicator'];
+  for (const field of fields) {
+    if (!INDICATORS.includes(doc[field])) {
+      throw new ExplainError('failed-precondition', 'Stored classification is invalid.');
+    }
+  }
+  if (!RELIABILITY_FLAGS.includes(doc.reliabilityFlag)) {
+    throw new ExplainError('failed-precondition', 'Stored classification is invalid.');
+  }
+  if (typeof doc.sessionId !== 'string' || typeof doc.childId !== 'string') {
+    throw new ExplainError('failed-precondition', 'Stored classification is invalid.');
+  }
+  const reasonCodes = Array.isArray(doc.reasonCodes) ? doc.reasonCodes : [];
+  return {
+    sessionId: doc.sessionId,
+    childId: doc.childId,
+    overall: doc.overallIndicator,
+    reliability: doc.reliabilityFlag,
+    domains: {
+      literacy: doc.literacyIndicator,
+      numeracy: doc.numeracyIndicator,
+      attention: doc.attentionIndicator,
+    },
+    observations: reasonCodes
+      .filter((code) => typeof code === 'string' && OBSERVATIONS[code])
+      .map((code) => OBSERVATIONS[code]),
+  };
+}
+
+/** AI is only used for meaningful results; unusable results use templates. */
+export function shouldUseAi(facts) {
+  return facts.reliability !== 'invalid' && facts.overall !== 'inconclusive';
+}
+
+/**
+ * Builds the prompt. Only indicator levels and plain observations go in:
+ * no IDs, names or raw answers.
+ */
+export function buildMessages(facts, language) {
+  const languageName = LANGUAGE_NAMES[language];
+  const words = LEVEL_WORDS[language];
+  const system = [
+    'You write one short explanation of a PRELIMINARY learning screening result for a parent or teacher of a child aged about 6 to 8.',
+    `Write only in ${languageName}.`,
+    'Length: 2 to 4 sentences, at most 90 words. Plain text only: no lists, headings, markdown, emojis or line breaks.',
+    'Tone: calm, warm, simple and not alarming.',
+    'Use only the facts you are given. Do not add facts, numbers, causes or predictions.',
+    `Describe results only as indicators at these levels: low = "${words.low}", moderate = "${words.moderate}", high = "${words.high}", inconclusive = "${words.inconclusive}".`,
+    'Never diagnose and never name any condition, disorder or learning disability.',
+    'Never use the words diagnosis, diagnosed, disorder, dyslexia, dyscalculia, ADHD, detect, detected, confirm, confirmed or disability (or their equivalents in other languages).',
+    'Do not compare the child with other children and do not say what the child "has".',
+    'Do not give medical advice or next steps, and do not write a disclaimer (one is added separately).',
+    'If reliability is "caution", or the observations mention random answers, missed prompts or long pauses, say gently that the result should be read with care and the activities can be repeated when the child is ready.',
+    'Output only the explanation text.',
+  ].join('\n');
+
+  const payload = {
+    overall: facts.overall,
+    reliability: facts.reliability,
+    areas: facts.domains,
+    observations: facts.observations,
+  };
+  return [
+    {role: 'system', content: system},
+    {role: 'user', content: `Result facts (JSON):\n${JSON.stringify(payload)}`},
+  ];
+}
+
+const CJK = /[㐀-鿿]/g;
+
+/**
+ * Checks AI output. Returns {ok: true, text} or {ok: false, reason}.
+ * Anything that is not clearly a clean, short, safe plain-text explanation
+ * in the right language is rejected.
+ */
+export function validateAiText(raw, language) {
+  if (typeof raw !== 'string') {
+    return {ok: false, reason: 'empty'};
+  }
+  const text = raw
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^["“”']+|["“”']+$/g, '')
+    .trim();
+  if (text === '') {
+    return {ok: false, reason: 'empty'};
+  }
+
+  if (language === 'zh') {
+    if (text.length < 15 || text.length > 260) {
+      return {ok: false, reason: 'length'};
+    }
+  } else {
+    const wordCount = text.split(' ').length;
+    if (wordCount < 8 || wordCount > 130) {
+      return {ok: false, reason: 'length'};
+    }
+  }
+
+  if (/[*#`\[\]<>{}]|https?:|www\./i.test(text)) {
+    return {ok: false, reason: 'format'};
+  }
+
+  // A complete explanation ends with a full stop, question or exclamation mark.
+  // This catches answers the model cut off in the middle of a sentence.
+  if (!/[.!?。！？]$/.test(text)) {
+    return {ok: false, reason: 'incomplete'};
+  }
+
+  const cjkCount = (text.match(CJK) || []).length;
+  const visibleCount = text.replace(/\s/g, '').length;
+  const cjkRatio = visibleCount === 0 ? 0 : cjkCount / visibleCount;
+  if (language === 'zh' ? cjkRatio < 0.5 : cjkCount > 0) {
+    return {ok: false, reason: 'language'};
+  }
+
+  if (!isSafe(text)) {
+    return {ok: false, reason: 'unsafe'};
+  }
+  return {ok: true, text};
+}
+
+/** Calls OpenRouter. Throws on any HTTP or response problem. */
+export async function callOpenRouter({apiKey, model, messages, signal, fetchImpl = fetch}) {
+  if (!apiKey) {
+    throw new Error('OPENROUTER_API_KEY is not set');
+  }
+  if (!model) {
+    throw new Error('OPENROUTER_MODEL is not set');
+  }
+  const response = await fetchImpl(OPENROUTER_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'X-Title': 'Meekz',
+    },
+    body: JSON.stringify({
+      model,
+      messages,
+      temperature: 0.3,
+      max_tokens: 600,
+      // Only use providers that do not store or train on prompts.
+      provider: {data_collection: 'deny'},
+    }),
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(`OpenRouter HTTP ${response.status}`);
+  }
+  const json = await response.json();
+  const choice = json && json.choices && json.choices[0];
+  if (choice && choice.finish_reason === 'length') {
+    throw new Error('OpenRouter output was cut off');
+  }
+  const content = choice && choice.message ? choice.message.content : undefined;
+  if (typeof content !== 'string') {
+    throw new Error('OpenRouter returned no text');
+  }
+  return content;
+}
