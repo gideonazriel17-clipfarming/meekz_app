@@ -1,0 +1,206 @@
+# Meekz: Handoff for Claude Code
+
+Written 16 December 2026 from a long planning-and-build conversation in Claude chat. The user (Giddy) will continue the work with you in Claude Code. Read this whole file, then read `AGENTS.md` in the repo (it is authoritative and overrides anything here if they conflict), then follow section 12.
+
+## 0. Status update (17 December 2026, Claude Code) — read this first
+
+**Change of plan:** the user is **not** upgrading Firebase to Blaze. Cloud Functions are not deployed. The AI explanation moved to a **Cloudflare Worker** (free plan) in `explanation_worker/`. Sections 4 and 7 below are **superseded** by sections 4b and 7b. `AGENTS.md` was updated (approved lines only) to route AI calls through the Worker.
+
+All work is on the `develop` branch (pushed to GitHub as a backup; `main` untouched at `b3c2049`):
+
+| Commit | What |
+|---|---|
+| 1f17db6 | Worker scaffold; wrangler 4.174.0 pinned (devDependency in `explanation_worker/` only) |
+| c081191 | Validation, prompt and OpenRouter helpers copied from `functions/index.js` (require→import, HttpsError→ExplainError only); safety filter and templates imported, not copied; parity tests |
+| 6fc5856 | Firebase ID token verification with Web Crypto (RS256, issuer, audience `fyp1-80266`, expiry) |
+| aa7943f | Worker handler; reads Firestore through the REST API with the **user's** ID token |
+| 6335bcc | AGENTS.md: AI calls go through the Worker; key is a Worker secret |
+| 047a754 | App calls the Worker with `dart:io` HttpClient (no new package) and saves the summary as the owner |
+| 0410e2e | Replaced an obsolete Node region test |
+| 712c8b8 | `firestore.rules`: owner may **create** a `resultSummaries` doc with `generatedBy: 'ai'`; 12 emulator tests (**not deployed**) |
+| 92f9a01, 8ade39b, 622dcfb, 805de10 | `lib/game_content/`: item banks (ms, zh marked DRAFT), option shuffling, repeated-pair scheduler (explicit pair IDs), provisional thresholds, question-item random flag, go/no-go logic. **Not wired into `game_screen.dart`.** |
+| (this commit) | Docs: this file, README deployment section, `.env.example` notes |
+
+**Verified by running:** Node tests 106 pass (12 rules tests skip without an emulator); the 12 rules tests pass in the Firestore emulator (and the old rule fails exactly the new `'ai'` test); `flutter test` and `flutter analyze` (see the overnight log for counts); `wrangler deploy --dry-run` bundles (32 KiB, no secrets); local CPU estimate about 1 ms per request.
+
+**Not verified:** real Google tokens, real Firestore over REST, real OpenRouter, Cloudflare's own CPU figure, the deployed rules, and any run of the app on a device.
+
+**Blocker: the Android build.** The Flutter SDK on this PC is 3.50.2, which requires Gradle 9.3.1+ and Android Gradle Plugin 9.x. The project uses Gradle 8.14 and AGP 8.11.1, so `flutter build apk` / `flutter run` fail (`Your project's Gradle version (8.14.0) is lower than Flutter's minimum supported version of 9.3.1`; skipping that check fails with a missing AGP 9 method). Fixing it is a tooling upgrade and needs the user's approval. (An earlier "stuck" build was a slow 224 MB Gradle download into `D:\GradleCache` that got cut off; the zip was replaced with the verified copy from `%USERPROFILE%\.gradle`.)
+
+**Tools on this PC:** Firebase CLI 15.40.0 (global npm). Java 21 (portable Temurin, SHA-256 checked) in `D:\tools\jdk-21`, used only inside the emulator command; system Java is 8 and Android Studio's is 17. `GRADLE_USER_HOME=D:\GradleCache`.
+
+## 1. Working agreement with the user
+
+- The user is a final-year student. He has asked for step-by-step work and for **every step to be explained** (what it is and why), not bare commands. He said he felt he was "following blindly" before, so explain first, act second.
+- He uses **Windows Command Prompt (cmd)**, not PowerShell. Give commands one at a time in separate code blocks, using `cd /d "..."` and backslash paths.
+- British/Malaysian spelling everywhere (for example "counsellor", "colour", "localise").
+- **Ask before** creating files or folders outside the structure in `AGENTS.md`, adding or upgrading any dependency, or changing anything in `lib/classification/`. Treat `functions/safety/safetyFilter.js` as protected: change it only on explicit instruction.
+- Never print, log, commit or ask him to paste an API key. Do not stage `.env.*` or `.secret.local` files.
+- State clearly what you verified (ran) and what you did not. Never claim a test passed unless you ran it.
+- One month remains for **everything**: system, UAT and report (about mid-January 2027). Keep scope lean.
+
+## 2. The project
+
+**Meekz** is a Flutter and Firebase Android app for his Bachelor of Computer Science (Hons) final year project at University of Technology Sarawak (supervisors: Mdm Eileen for FYP1, Dr Michael for FYP2). It is a **non-diagnostic, gamified, multilingual (Bahasa Melayu `ms`, English `en`, Mandarin `zh`) screening prototype** that gives preliminary learning-related risk indicators for Malaysian children aged 6 to 8, reached through a school, teacher, parent pathway. FYP1 covered the core build and documentation. FYP2 covers deployment, Cloud Functions and full UAT.
+
+**Locked terminology (use exactly; no synonyms anywhere in app or report):**
+- Risk indicators: `low`, `moderate`, `high`, `inconclusive` only. Never "medium".
+- Reliability flags (internal): `valid`, `caution`, `invalid`, displayed as Reliable, Review needed, Incomplete.
+- Three domains: literacy-related, numeracy-related, attention-related **task-behaviour**.
+- User-facing output is called "referral guidance prompts", never "recommendations" (the Firestore field is still `recommendationText`).
+- AI boundary: the AI component explains rule-based output in non-diagnostic language only. It never classifies, diagnoses or labels a child.
+- Never use diagnostic wording ("diagnosed", "has dyslexia", "detected", and so on); the safety filter enforces this.
+
+## 3. Repository and environment
+
+- Repo: https://github.com/gideonazriel17-clipfarming/meekz_app.git. The Flutter app is in `meekz_flutter/`.
+- Local path: `D:\studies related\Meekz\meekz_app\meekz_flutter`.
+- Firebase project `fyp1-80266` (`.firebaserc` default). Android app `com.meekz.app` (a second, unused registration `com.example.meekz_flutter_app` exists). Firebase options exist for **Android only**, so the app does not run on Chrome or Windows desktop.
+- Firestore is in **asia-southeast1**. Collections: `users`, `children`, `screeningSessions`, `gameResults`, `riskClassifications`, `resultSummaries`. Security rules are owner-only, `allow delete: if false` everywhere.
+- Flutter stack: Riverpod, go_router, firebase_core 3.15.0, cloud_firestore 5.6.10, firebase_auth 5.6.1, cloud_functions 5.3.4 (an older FlutterFire generation; do not upgrade without asking).
+- Functions: Node 24 (`engines`), firebase-admin 13.10.0, firebase-functions 7.4.0. Tests use Node's built-in runner.
+- Branches: `main` is the last known-good state (commit `b3c2049` at the time of writing). The plan is to do new work on a `develop` branch and merge to `main` at stable milestones. Check whether `develop` exists yet.
+- Git hygiene: these local changes are **deliberately uncommitted; leave them out of commits** unless the user decides otherwise: `analysis_options.yaml` (an analyzer exclude list of unknown origin) and generated `linux/`, `macos/`, `windows/` plugin files. Stage specific files, never `git add .`. Windows line-ending warnings are harmless.
+
+## 4b. Architecture of the AI explanation feature (current: Cloudflare Worker)
+
+```
+App --POST {classificationId, language} + Authorization: Bearer <Firebase ID token>--> Worker
+  1. verifies the ID token itself (Google's public keys, RS256; issuer, audience fyp1-80266, expiry); no service-account key exists anywhere
+  2. reads riskClassifications/{id} from the Firestore REST API using the USER'S token, so owner-only rules decide access (missing or foreign -> 404)
+  3. same logic as the old function: 6 s AI timeout, data_collection deny, cut-off answers rejected, AI skipped for invalid reliability or inconclusive, safety filter, template fallback on any failure
+  4. returns {generatedBy: 'ai'|'template', explanationText, recommendationText, disclaimer}; it writes NOTHING
+App re-checks the AI text with the Dart safety filter and writes resultSummaries as the owner.
+If the Worker is not configured (no --dart-define=MEEKZ_EXPLANATION_URL), slow (8 s) or fails, the app builds the template summary locally.
+```
+
+Secrets: `OPENROUTER_API_KEY` exists only as a Cloudflare Worker secret (`npx wrangler secret put`, hidden prompt). `OPENROUTER_MODEL = "openai/gpt-6-luna"` and `FIREBASE_PROJECT_ID = "fyp1-80266"` are plain `[vars]` in `explanation_worker/wrangler.toml`. Local dev uses `explanation_worker/.dev.vars` (git-ignored).
+
+Known limitations (for Chapter 5): the `ai` label is written by the client, so Firestore cannot prove the text came from the Worker (a user could only mislabel their own data; the label is never displayed); any signed-up user could call the Worker repeatedly (the OpenRouter key's credit limit caps cost; no rate limiting); `functions/` stays undeployed as the tested reference copy.
+
+## 4. Architecture of the AI explanation feature (SUPERSEDED by 4b: Cloud Functions are not deployed)
+
+```
+App --(classificationId + language only)--> Cloud Function generateExplanation (asia-southeast1)
+  1. requires a signed-in user who owns the classification
+  2. reads riskClassifications/{id} server-side
+  3. asks the AI via OpenRouter for a 2-4 sentence explanation (indicator levels + plain observations only; no IDs)
+  4. validates the text; on any problem uses the template text
+  5. saves resultSummaries/{id} (generatedBy 'ai' or 'template') and returns it
+App reads the saved summary. If the call fails or exceeds 8 s, the app builds the template summary locally.
+```
+
+Principles: scoring stays deterministic and rule-based (`RiskClassificationService`, unchanged); the AI writes only the explanation; referral guidance and disclaimer always come from templates; fail safe to templates; the server is the gatekeeper.
+
+## 5. What has been built (all pushed to `main`)
+
+| Commit | Message |
+|---|---|
+| e47ff15 | feat(functions): safety filter and fallback templates |
+| 16f6983 | feat(functions): generateExplanation callable |
+| d01928d | feat(app): call generateExplanation with template fallback |
+| 0d604ad | chore(functions): update dependencies within semver ranges |
+| 60dff9b | feat(functions): model comparison tool for choosing the AI model |
+| 193d2e6 | fix(functions): reject cut-off AI answers; list failed cases in report |
+| b3c2049 | feat: deploy generateExplanation in asia-southeast1, matching Firestore |
+
+Key files:
+- `functions/index.js`: callable `generateExplanation` (30 s limit, max 10 instances). Secret `OPENROUTER_API_KEY`; string param `OPENROUTER_MODEL` (no default). AI timeout 6 s. Request: temperature 0.3, max_tokens 600, `provider: {data_collection: 'deny'}`. Input `classificationId` (`^[A-Za-z0-9_-]{1,128}$`) and `language` (en, ms, zh; default en). Missing or foreign classification returns `not-found`; corrupt data returns `failed-precondition`. AI is skipped when reliability is `invalid` or overall is `inconclusive`. AI output must be the right language, 8 to 130 words (15 to 260 characters for zh), plain text, no links, end in sentence punctuation, not flagged `finish_reason: length`, and pass the safety filter. Any failure falls back to the template.
+- `functions/safety/safetyFilter.js`: `isSafe(text)`; forbidden terms in en, ms, zh (simplified and traditional); "not a diagnosis" (and ms/zh equivalents) is the only exemption; fails closed.
+- `functions/templates/en.js`, `ms.js`, `zh.js`: keys `low`, `moderate`, `high`, `inconclusive`, `caution` for explanation and referral guidance, plus a disclaimer. The ms and zh texts need native-speaker review.
+- `functions/tools/compareModels.js`: dev-only model comparison (excluded from deploy via `firebase.json`).
+- `lib/services/ai_explanation_client.dart`: calls the function in region `asia-southeast1` with an 8 s timeout, sending only `classificationId` and `language`; every failure becomes `MeekzException`.
+- `lib/services/result_summary_service.dart`: new `generateSummary()` tries AI then falls back to existing `generateTemplateSummary()`. `report_screen.dart` calls `generateSummary`.
+- `lib/models/app_enums.dart`: `SummaryGenerator.ai` stored as `'ai'`.
+- `firestore.rules`: one added condition so the client cannot edit a summary with `generatedBy == 'ai'` (**written but not deployed and not emulator-tested**).
+- `firebase.json`: `functions` section added. `.env.example` and `.gitignore` updated for secrets.
+- Tests: 57 Node tests in `test/functions_test/*.test.js` and 12 Dart tests in `test/functions_test/ai_explanation_client_test.dart`, plus the existing classification tests.
+
+Model selection: four models were compared with the production prompt and checks (`comparison.md`, `comparison2.md`, kept locally by the user, not committed). **Chosen: `openai/gpt-6-luna`** (12/12 in both runs, median about 2 s), with `anthropic/claude-haiku-5.5` as the backup. The comparison exposed and fixed a real bug (cut-off answers were being accepted).
+
+## 6. Verification status
+
+Verified by the user: `node --test "test/functions_test/*.test.js"` passes 57; `flutter test` passes; `flutter analyze` shows only 11 info notices that `package:flutter/material.dart` is deprecated (pre-existing).
+
+**Not verified (the chat assistant had no Flutter or Firebase access; you do):**
+- The Dart code has never been compiled by the assistant that wrote it (the user's analyze and test runs are the only check). Re-run both and report.
+- Firestore rules changes have never been run in the emulator.
+- The function has never run against real Firebase or real OpenRouter outside the comparison tool.
+- ms and zh template and AI wording has had no native-speaker review.
+
+## 7b. Immediate next tasks (current)
+
+Order agreed with the user: rules first (so a real test does not silently fall back to templates), then the Worker.
+
+1. **Rules deploy (needs the user's approval):** the user runs `firebase login` in their own Command Prompt, then `firebase deploy --only firestore:rules --project fyp1-80266`.
+2. **Android build (needs the user's approval):** upgrade Gradle wrapper 8.14 → 9.x and AGP 8.11.1 → 9.x (both already in `D:\GradleCache`), as its own commit, or pin an older Flutter SDK. Then `flutter run` on the emulator.
+3. **Worker deploy (needs the user's approval):** free Cloudflare account; in `explanation_worker`: `npm ci`, `npx wrangler login`, `npx wrangler secret put OPENROUTER_API_KEY` (the user types the key at the hidden prompt), `npx wrangler deploy`. Then run the app with `--dart-define=MEEKZ_EXPLANATION_URL=<the printed https address>`.
+4. End-to-end test with a **brand-new** screening session; `npx wrangler tail` for `ai_attempt_finished`; Cloudflare dashboard CPU time (free limit 10 ms; if it does not fit, consider Supabase Edge Functions).
+5. Last, as its own commit: remove the unused `cloud_functions` package, only after the Worker works end to end on a real device.
+6. Then wire `lib/game_content/` into the game screen (with audio, after the user approves an audio package).
+
+## 7. Immediate next task: deploy the function (SUPERSEDED by 7b)
+
+Pending on the user: upgrade the Firebase project to the **Blaze** plan (he will say when done), set a billing budget alert (alerts do not cap spending), and have OpenRouter credits plus a credit limit on the key (done). Then, explaining each step:
+
+1. `npm install -g firebase-tools`, then `firebase login` (check `firebase --version` first; the user may already have done this).
+2. `firebase functions:secrets:set OPENROUTER_API_KEY` (the user types the key at a hidden prompt; never ask him to paste it into chat).
+3. `firebase deploy --only functions,firestore:rules`; when asked for `OPENROUTER_MODEL`, enter `openai/gpt-6-luna`. First deploy enables several Google APIs and takes several minutes.
+4. Test end to end on an Android phone or emulator with a **brand-new screening session** (a session that already has a summary will not call the AI). Check logs with `firebase functions:log` for `generatedBy` and the fallback reason. Confirm the new rule blocks client edits of an AI summary.
+5. Update `.env.example` notes if anything changes, and add a short deployment section to `README.md`.
+
+## 8. Major planned work: game content redesign (needs approvals first)
+
+Why: a literature review found game-based screening evidence is early-stage (mostly small, case-control studies; weakest at ages 7 to 8), while the best-supported screening skills are letter-sound knowledge, phonological awareness, rapid naming and number sense; computerised attention tasks cannot diagnose ADHD alone; Malaysia's LINUS programme (teacher-administered, 12 literacy and 12 numeracy constructs) is the local reference. A code audit of `lib/screens/game/game_screen.dart` found:
+1. Content is hard-coded in **English**; the session's `language` is ignored; items like rhyme and b/d/p/q do not translate.
+2. Prompts are **text only, no audio**, so reading ability is confounded with the skill measured.
+3. Only 5 scored items per domain, so accuracy moves in 20-point steps.
+4. Only 1 repeated item per domain, so one changed answer sets `randomResponseFlag`, and the classification service then adds points for it twice (2 consistency + 2 random-response).
+5. The "attention" items are visual odd-one-out and colour questions, not an attention task.
+6. No practice items, no option shuffling, no assets folder, no audio package.
+
+Proposed design (full spec: "Meekz Game Content Specification (Draft v0.1)", a Claude Doc the user can share):
+- Session per domain: audio and text instruction, 2 practice items, scored block, rest. Literacy and numeracy: 10 scored items plus 3 repeated items shown at least 4 items later with options reshuffled. Total session at most about 15 minutes. Options shuffled every time.
+- Literacy skills: letter-sound (3), first sound or syllable (3), syllable blending (2), word-picture matching (2). ms follows early LINUS constructs; zh uses pinyin initials and finals, first-sound matching and high-frequency Year 1 characters (**which skills target schools teach must be confirmed with a Chinese-language teacher**).
+- Numeracy skills: number recognition (2), counting objects to 20 (2), symbolic comparison (2), dot comparison (2), sequence (1), add or subtract within 10 (1); optional Malaysian currency item. Mostly language-light.
+- Attention-related task-behaviour: go/no-go, 30 trials (star = tap about 70%, moon or cloud = do not tap about 30%), about 1.5 s per trial, 3 practice trials. Mapping to existing `gameResults` fields: totalQuestions 30; correctAnswers = hits + correct rejections; incorrectAnswers = commissions; missedPrompts = omissions; averageResponseTimeMs = mean time on hits; inactivityCount = 10 s or more with no touch; repeatedErrors = commissions on two consecutive no-go trials; accuracy = balanced accuracy (mean of hit rate and correct-rejection rate); provisional random flag = taps under 200 ms on 20% or more of trials, or taps on 80% or more of no-go trials.
+- Timing: response time and the 8 s missed-prompt rule start **after the audio ends**. Question-item random flag: at least 2 of 3 repeated pairs mismatch, or 3 or more answers before audio ends.
+- Audio options: (A) recorded adult voice, about 100 clips; (B) pre-generated synthetic voice files, checked for ms and zh (recommended); (C) on-device text-to-speech (fallback only; voice availability varies by phone).
+- Engineering steps: content layer with one item bank per language; read language from the session; option shuffling and repeated-pair scheduler; audio playback, instructions and practice flow; go/no-go widget; metric mapping; tests (content integrity, scheduler, metric mapping, go/no-go maths); localise the rest of the UI.
+
+**Update 17 Dec 2026:** the user approved audio option B, the `lib/game_content/` folder, the go/no-go mapping and the revised random-flag rule, and Dr Michael approved the scope change. Built (pure logic, tested, not wired into the screen): item banks (en; ms and zh marked DRAFT, zh literacy skills pending a Chinese-language teacher), option shuffling, repeated-pair scheduler with explicit pair IDs, `provisional_thresholds.dart`, question-item random flag, go/no-go trials/scoring/balanced accuracy. Finding: `saveGameResult` and the classifier both compute accuracy as correct/total, so balanced accuracy cannot reach the classifier without a change in `lib/classification/` (needs explicit instruction). Not started: audio package (ask first), wiring into `game_screen.dart`, practice flow UI, UI localisation.
+
+**Do not implement until the user confirms:** audio approach and permission to add an audio package; permission to add a game content folder; the go/no-go metric mapping and the revised random-flag rule (this touches how results feed `RiskClassificationService`; any change inside `lib/classification/` needs explicit instruction and a matching Chapter 3 update); Dr Michael's approval of the scope change; ethics and school access for UAT.
+
+## 9. Other pending work (in rough priority order)
+
+1. UI localisation (ms, en, zh), including the required disclaimer (currently English only in the Dart code; the JS templates already have all three).
+2. Data deletion path and consent flow (every collection currently has `allow delete: if false`; consider a Cloud Function for real deletion).
+3. Fix `getSummaryForSession` (it takes the first match with no ordering, so after regenerating a summary an older one can show); needs an `orderBy createdAt desc` and a Firestore composite index.
+4. Replace `'r'`-stripping in repeated-item IDs (`replaceAll('r','')`) with explicit pair IDs when the game screen is reworked. (Done in `lib/game_content/session_scheduler.dart` via `pairId`; `game_screen.dart` still uses the old trick until it is wired up.)
+5. Dart template text still says "counselor" (should be "counsellor") and `TemplateExplanationService` is English-only for the disclaimer; fix with the user's permission.
+6. UAT support: usability questionnaire (SUS-style), completion rate and time on task, optional test-retest and optional descriptive teacher-agreement check (sample too small for sensitivity or specificity; the report must say so).
+7. Report support: Chapter 2 (new literature), Chapter 3 (a new design iteration), Chapter 4 (revised modules and screenshots), Chapter 5 (limitations).
+
+## 10. Known issues and open decisions
+
+- Classification observations (nothing changed; discuss with the user and supervisors): the random-response flag adds points twice and triggers very easily; the "accuracy below 40%" override is redundant because that already scores 3 points; thresholds are provisional and not clinically calibrated.
+- 8 moderate npm vulnerabilities remain in deployed dependencies; fixing them needs a major `firebase-admin` upgrade (deferred).
+- FlutterFire packages are one generation behind; upgrading is a separate, deliberate task.
+- Two Android apps are registered in Firebase; the extra one is unused.
+
+## 11. Commands the user runs often (Windows cmd, from `meekz_flutter`)
+
+- `node --test "test/functions_test/*.test.js"` (as of 17 Dec: 106 pass, 12 rules tests skipped without an emulator; run `npm ci` inside `functions` first on a fresh clone)
+- Rules tests in the emulator (Java 21+): `firebase emulators:exec --only firestore --project demo-meekz "node --test test/functions_test/firestoreRules.test.js"`
+- `flutter test` and `flutter analyze`
+- `flutter run` (Android phone or emulator)
+- Model comparison: set `OPENROUTER_API_KEY` in that window only, then `node functions/tools/compareModels.js openai/gpt-6-luna anthropic/claude-haiku-5.5 --out report.md`
+
+## 12. Your first actions
+
+1. Read `AGENTS.md` fully and this file. Run `git status`, `git log --oneline -10` and `git branch -a`; check whether `develop` exists.
+2. Run `npm ci` in `functions`, then the Node tests, `flutter pub get`, `flutter analyze` and `flutter test`. Report the real results, especially anything the chat assistant could not verify.
+3. Summarise for the user, in plain language, where things stand and what you will do next.
+4. Ask the user (do not assume): whether Blaze is upgraded and the CLI installed; whether Dr Michael has approved the scope change; the audio approach; and permission for the new folder and package in section 8.
+5. Proceed with section 7 (deployment) while the section 8 decisions are pending, then start section 8 in small, tested steps, committing to `develop` after each step.
