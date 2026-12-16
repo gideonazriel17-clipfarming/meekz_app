@@ -1,0 +1,197 @@
+'use strict';
+
+/**
+ * Firestore security rule tests (firestore.rules), run against the local
+ * Firestore emulator only. They use the fake project "demo-meekz", so the
+ * real fyp1-80266 database is never touched, and fake unsigned sign-in
+ * tokens, which only the emulator accepts.
+ *
+ * Run (needs Java 21+ for the emulator):
+ *   firebase emulators:exec --only firestore --project demo-meekz
+ *     "node --test test/functions_test/firestoreRules.test.js"
+ *
+ * Without a running emulator (FIRESTORE_EMULATOR_HOST unset) every test is
+ * skipped, so the normal `node --test` run is not affected.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const HOST = process.env.FIRESTORE_EMULATOR_HOST;
+const PROJECT = 'demo-meekz';
+const BASE = HOST ? `http://${HOST}/v1/projects/${PROJECT}/databases/(default)/documents` : '';
+const skip = HOST ? false : 'Firestore emulator not running (FIRESTORE_EMULATOR_HOST unset)';
+
+const OWNER = 'owner-uid';
+const STRANGER = 'stranger-uid';
+
+/** Unsigned token the emulator accepts as a signed-in user. */
+function tokenFor(uid) {
+  const enc = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const header = enc({alg: 'none', typ: 'JWT'});
+  const payload = enc({
+    iss: `https://securetoken.google.com/${PROJECT}`,
+    aud: PROJECT,
+    sub: uid,
+    user_id: uid,
+    iat: now,
+    auth_time: now,
+    exp: now + 3600,
+    firebase: {sign_in_provider: 'password', identities: {}},
+  });
+  return `${header}.${payload}.`;
+}
+
+function encodeFields(doc) {
+  const fields = {};
+  for (const [key, value] of Object.entries(doc)) {
+    if (Array.isArray(value)) {
+      fields[key] = {arrayValue: {values: value.map((v) => ({stringValue: v}))}};
+    } else if (typeof value === 'boolean') {
+      fields[key] = {booleanValue: value};
+    } else {
+      fields[key] = {stringValue: value};
+    }
+  }
+  return {fields};
+}
+
+/** Sends a request as `who`: a uid, 'owner-bypass' (admin), or null (signed out). */
+async function rest(method, path, who, body) {
+  const headers = {'Content-Type': 'application/json'};
+  if (who === 'owner-bypass') {
+    headers.Authorization = 'Bearer owner';
+  } else if (who) {
+    headers.Authorization = `Bearer ${tokenFor(who)}`;
+  }
+  const response = await fetch(`${BASE}/${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(encodeFields(body)) : undefined,
+  });
+  return response.status;
+}
+
+const create = (collection, id, doc, who) =>
+  rest('POST', `${collection}?documentId=${id}`, who, doc);
+const replace = (collection, id, doc, who) => rest('PATCH', `${collection}/${id}`, who, doc);
+const read = (collection, id, who) => rest('GET', `${collection}/${id}`, who);
+const remove = (collection, id, who) => rest('DELETE', `${collection}/${id}`, who);
+
+function summary(overrides = {}) {
+  return {
+    summaryId: 's1',
+    userId: OWNER,
+    sessionId: 'session-1',
+    childId: 'child-1',
+    explanationText: 'A short, calm explanation.',
+    recommendationText: 'Continue everyday learning activities.',
+    generatedBy: 'ai',
+    disclaimer: 'This is a preliminary screening indicator, not a diagnosis.',
+    ...overrides,
+  };
+}
+
+function classification(overrides = {}) {
+  return {
+    classificationId: 'c1',
+    userId: OWNER,
+    sessionId: 'session-1',
+    childId: 'child-1',
+    literacyIndicator: 'moderate',
+    numeracyIndicator: 'low',
+    attentionIndicator: 'moderate',
+    overallIndicator: 'moderate',
+    reliabilityFlag: 'valid',
+    reasonCodes: ['ACCURACY_MODERATE'],
+    disclaimer: 'This is a preliminary screening indicator, not a diagnosis.',
+    ...overrides,
+  };
+}
+
+const ALLOWED = 200;
+const DENIED = 403;
+
+test.beforeEach(async () => {
+  if (!HOST) return;
+  // Wipe the emulator's data so every test starts empty.
+  await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, {
+    method: 'DELETE',
+  });
+});
+
+// --- resultSummaries: create --------------------------------------------
+
+test('owner can CREATE a summary with generatedBy "ai" (the new rule)', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 's1', summary(), OWNER), ALLOWED);
+});
+
+test('owner can still create "template" and "rule_based" summaries', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 's1', summary({generatedBy: 'template'}), OWNER), ALLOWED);
+  assert.equal(
+    await create('resultSummaries', 's2', summary({summaryId: 's2', generatedBy: 'rule_based'}), OWNER),
+    ALLOWED
+  );
+});
+
+test('an unknown generatedBy value is refused on create', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 's1', summary({generatedBy: 'gpt'}), OWNER), DENIED);
+});
+
+test('nobody can create a summary in someone else\'s name', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 's1', summary(), STRANGER), DENIED);
+});
+
+test('a signed-out caller cannot create a summary', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 's1', summary(), null), DENIED);
+});
+
+test('summaryId must match the document ID', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 'other-id', summary(), OWNER), DENIED);
+});
+
+// --- resultSummaries: update and delete ----------------------------------
+
+test('an "ai" summary cannot be edited, even by its owner', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 's1', summary(), 'owner-bypass'), ALLOWED);
+  assert.equal(
+    await replace('resultSummaries', 's1', summary({explanationText: 'Changed.'}), OWNER),
+    DENIED
+  );
+});
+
+test('a template summary cannot be relabelled "ai"', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 's1', summary({generatedBy: 'template'}), 'owner-bypass'), ALLOWED);
+  assert.equal(await replace('resultSummaries', 's1', summary({generatedBy: 'ai'}), OWNER), DENIED);
+});
+
+test('a template summary can still be updated by its owner (unchanged behaviour)', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 's1', summary({generatedBy: 'template'}), 'owner-bypass'), ALLOWED);
+  assert.equal(
+    await replace('resultSummaries', 's1', summary({generatedBy: 'template', explanationText: 'New.'}), OWNER),
+    ALLOWED
+  );
+});
+
+test('summaries can never be deleted, even by their owner', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 's1', summary(), 'owner-bypass'), ALLOWED);
+  assert.equal(await remove('resultSummaries', 's1', OWNER), DENIED);
+});
+
+// --- reads ----------------------------------------------------------------
+
+test('only the owner can read a summary', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 's1', summary(), 'owner-bypass'), ALLOWED);
+  assert.equal(await read('resultSummaries', 's1', OWNER), ALLOWED);
+  assert.equal(await read('resultSummaries', 's1', STRANGER), DENIED);
+  assert.equal(await read('resultSummaries', 's1', null), DENIED);
+});
+
+test('what the Worker relies on: classification reads are owner-only, and a missing one is also refused', {skip}, async () => {
+  assert.equal(await create('riskClassifications', 'c1', classification(), 'owner-bypass'), ALLOWED);
+  assert.equal(await read('riskClassifications', 'c1', OWNER), ALLOWED);
+  assert.equal(await read('riskClassifications', 'c1', STRANGER), DENIED);
+  // The Worker treats 403 and 404 the same; this records which one Firestore gives.
+  assert.equal(await read('riskClassifications', 'does-not-exist', OWNER), DENIED);
+});

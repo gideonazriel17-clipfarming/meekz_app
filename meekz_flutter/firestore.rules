@@ -54,6 +54,15 @@ service cloud.firestore {
       return value in ['rule_based', 'template'];
     }
 
+    // Generators a NEW summary may record. 'ai' is allowed only when the
+    // owner first creates the summary (the app saves the explanation
+    // Worker's answer). Updates still use validGeneratedBy, so an existing
+    // summary can never be relabelled 'ai', and an 'ai' summary can never be
+    // edited (see the update rule).
+    function validNewGeneratedBy(value) {
+      return value in ['rule_based', 'template', 'ai'];
+    }
+
     function validChildAge(age) {
       return age is int && age >= 6 && age <= 8;
     }
@@ -192,7 +201,7 @@ service cloud.firestore {
         && request.resource.data.childId is string
         && request.resource.data.explanationText is string
         && request.resource.data.recommendationText is string
-        && validGeneratedBy(request.resource.data.generatedBy)
+        && validNewGeneratedBy(request.resource.data.generatedBy)
         && request.resource.data.disclaimer is string;
 
       allow update: if isOwner(resource.data.userId)
