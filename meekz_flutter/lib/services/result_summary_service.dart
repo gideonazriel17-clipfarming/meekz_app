@@ -26,13 +26,16 @@ class ResultSummaryService {
   CollectionReference<Map<String, dynamic>> get _summaries =>
       _firestore.collection(FirestorePaths.resultSummaries);
 
-  /// Asks the `generateExplanation` Cloud Function for a summary and returns
-  /// the summary it saved.
+  /// Asks the explanation Worker for a summary, saves it as the owner and
+  /// returns it.
   ///
-  /// The function writes either an AI explanation (after the safety filter) or
-  /// its own template text. If the function cannot be reached in time, or
-  /// anything about its answer is wrong, this falls back to the local template
-  /// summary, so the report screen always has something safe to show.
+  /// The Worker answers with either an AI explanation (after its safety
+  /// filter) or its own template text, plus template referral guidance and
+  /// disclaimer. It saves nothing, so the app writes the summary here. If the
+  /// Worker cannot be reached in time, its answer is wrong, the AI text fails
+  /// the local safety check, or the save is refused, this falls back to the
+  /// local template summary, so the report screen always has something safe
+  /// to show.
   Future<ResultSummary> generateSummary({
     required String userId,
     required String sessionId,
@@ -40,15 +43,31 @@ class ResultSummaryService {
     LanguageCode language = LanguageCode.en,
   }) async {
     try {
+      final classification = await _getClassification(
+        userId: userId,
+        classificationId: classificationId,
+      );
       final result = await _aiExplanationClient.generate(
         classificationId: classificationId,
         language: language,
       );
-      final snapshot = await _summaries.doc(result.summaryId).get();
-      final data = snapshot.data();
-      if (data != null && data['userId'] == userId) {
-        return ResultSummary.fromFirestore(data);
-      }
+      // Second, local check on the AI-written text (the Worker has already
+      // run the full safety filter). Guidance and disclaimer are templates.
+      assertSafeText(result.explanationText);
+
+      final doc = _summaries.doc();
+      await doc.set({
+        ...buildSummaryDocument(
+          summaryId: doc.id,
+          userId: userId,
+          sessionId: sessionId,
+          childId: classification.childId,
+          result: result,
+        ),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      final snapshot = await doc.get();
+      return ResultSummary.fromFirestore(snapshot.data()!);
     } catch (_) {
       // Fall through to the local template below.
     }
@@ -130,6 +149,29 @@ class ResultSummaryService {
       classificationId: classification.classificationId,
       language: language,
     );
+  }
+
+  /// The fields saved to resultSummaries for a Worker answer (createdAt is
+  /// added by the caller). Only the explanation may come from the AI; the
+  /// referral guidance and disclaimer are the Worker's templates.
+  /// `generatedBy` is stored for logging only and is never shown to users.
+  static Map<String, Object> buildSummaryDocument({
+    required String summaryId,
+    required String userId,
+    required String sessionId,
+    required String childId,
+    required AiExplanationResult result,
+  }) {
+    return {
+      'summaryId': summaryId,
+      'sessionId': sessionId,
+      'childId': childId,
+      'userId': userId,
+      'explanationText': result.explanationText,
+      'recommendationText': result.recommendationText,
+      'generatedBy': result.generatedBy.value,
+      'disclaimer': result.disclaimer,
+    };
   }
 
   static String buildExplanationText({
