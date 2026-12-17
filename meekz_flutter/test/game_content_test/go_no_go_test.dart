@@ -38,6 +38,13 @@ void main() {
     });
   });
 
+  test('screen timing settings (pinned so any change is deliberate)', () {
+    expect(GoNoGoDesign.trialDurationMs, 1500);
+    expect(GoNoGoDesign.interTrialGapMs, 400);
+    expect(GoNoGoDesign.practiceFeedbackMs, 1200);
+    expect(GoNoGoDesign.inactivityMs, 10000);
+  });
+
   group('buildGoNoGoTrials', () {
     test('3 practice trials (star, moon, cloud), then 30 scored trials', () {
       final trials = buildGoNoGoTrials(Random(1));

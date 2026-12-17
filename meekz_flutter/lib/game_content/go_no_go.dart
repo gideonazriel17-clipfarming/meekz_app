@@ -7,7 +7,8 @@ import 'provisional_thresholds.dart';
 /// The child taps when a star appears (go) and does not tap for a moon or a
 /// cloud (no-go). This file is pure logic: the trial order, scoring, the
 /// mapping onto the existing gameResults fields, and the provisional
-/// random-response flag. It is not yet used by the game screen.
+/// random-response flag. The screen that runs it is
+/// `lib/screens/game/go_no_go_game.dart`.
 
 enum GoNoGoStimulus {
   star,
@@ -31,6 +32,17 @@ abstract final class GoNoGoDesign {
 
   /// How long each picture stays on screen.
   static const int trialDurationMs = 1500;
+
+  /// Blank screen between scored pictures, so two stars in a row are seen
+  /// as two separate pictures. Taps in the gap are not counted.
+  static const int interTrialGapMs = 400;
+
+  /// How long practice feedback ("Well done!") stays on screen.
+  static const int practiceFeedbackMs = 1200;
+
+  /// One inactivity count per full stretch of this long with no touch
+  /// during the scored block (same 10 s rule as the question games).
+  static const int inactivityMs = 10000;
 
   /// The scored block starts with this many stars so the child gets going.
   static const int leadingStars = 2;
