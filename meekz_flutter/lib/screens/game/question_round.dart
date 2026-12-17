@@ -76,7 +76,6 @@ class _QuestionRoundState extends State<QuestionRound> {
   Timer? _timer;
   Timer? _inactivityTimer;
   InstructionKey _feedback = InstructionKey.questionPracticeCorrect;
-  String? _chosen;
   bool _reported = false;
 
   ScheduledItem get _slot => widget.schedule[_pos];
@@ -119,7 +118,6 @@ class _QuestionRoundState extends State<QuestionRound> {
     setState(() {
       _phase = _Phase.item;
       _audioPlaying = true;
-      _chosen = null;
     });
     widget.audio
         .play(slot.item.id)
@@ -166,7 +164,6 @@ class _QuestionRoundState extends State<QuestionRound> {
       setState(() {
         _phase = _Phase.practiceFeedback;
         _feedback = key;
-        _chosen = option;
       });
       _announce(key);
       _timer = Timer(
