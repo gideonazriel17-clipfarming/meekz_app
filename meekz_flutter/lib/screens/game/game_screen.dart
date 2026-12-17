@@ -1,199 +1,37 @@
-import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../models/app_enums.dart';
-import '../../services/game_result_service.dart';
-import '../../services/screening_session_service.dart';
 import '../../classification/risk_classification_service.dart';
+import '../../game_content/game_instructions.dart';
+import '../../game_content/go_no_go.dart';
+import '../../game_content/item_banks.dart';
+import '../../game_content/question_session.dart';
+import '../../game_content/session_scheduler.dart';
+import '../../models/app_enums.dart';
 import '../../services/app_providers.dart';
+import '../../services/game_result_service.dart';
+import '../../services/meekz_exception.dart';
+import '../../services/prompt_audio.dart';
+import '../../services/screening_session_service.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
-
-// ─── Inline game question data (mirrors the RN prototype game data) ─────────
-class _Question {
-  const _Question({
-    required this.id,
-    required this.prompt,
-    required this.visual,
-    required this.options,
-    required this.correctOption,
-    this.isRepeated = false,
-  });
-
-  final String id;
-  final String prompt;
-  final String visual;
-  final List<String> options;
-  final String correctOption;
-  final bool isRepeated;
-}
-
-class _Answer {
-  const _Answer({
-    required this.questionId,
-    required this.selectedOption,
-    required this.isCorrect,
-    required this.responseTimeMs,
-    required this.skipped,
-  });
-
-  final String questionId;
-  final String? selectedOption;
-  final bool isCorrect;
-  final int responseTimeMs;
-  final bool skipped;
-}
-
-// Minimal game datasets per domain — sufficient to compute all backend metrics
-List<_Question> _questionsFor(ScreeningDomain domain) {
-  switch (domain) {
-    case ScreeningDomain.literacy:
-      return [
-        const _Question(
-          id: 'l1',
-          prompt: 'Which letter makes the /b/ sound?',
-          visual: 'b   d   p   q',
-          options: ['b', 'd', 'p', 'q'],
-          correctOption: 'b',
-        ),
-        const _Question(
-          id: 'l2',
-          prompt: 'Which word rhymes with "cat"?',
-          visual: '🐱',
-          options: ['bat', 'cup', 'dog', 'sun'],
-          correctOption: 'bat',
-        ),
-        const _Question(
-          id: 'l3',
-          prompt: 'Which letter is different from the others?',
-          visual: 'b   b   d   b',
-          options: ['1st b', '2nd b', 'd', '4th b'],
-          correctOption: 'd',
-        ),
-        const _Question(
-          id: 'l4',
-          prompt: 'Point to the letter "p"',
-          visual: 'b   p   d   q',
-          options: ['b', 'p', 'd', 'q'],
-          correctOption: 'p',
-        ),
-        const _Question(
-          id: 'l5',
-          prompt: 'Which word starts with the /s/ sound?',
-          visual: '🌞 🐕 🌊 🍎',
-          options: ['sun', 'dog', 'apple', 'moon'],
-          correctOption: 'sun',
-        ),
-        const _Question(
-          id: 'l1r',
-          prompt: 'Which letter makes the /b/ sound?',
-          visual: 'b   d   p   q',
-          options: ['b', 'd', 'p', 'q'],
-          correctOption: 'b',
-          isRepeated: true,
-        ),
-      ];
-
-    case ScreeningDomain.numeracy:
-      return [
-        const _Question(
-          id: 'n1',
-          prompt: 'How many stars are there?',
-          visual: '⭐ ⭐ ⭐',
-          options: ['2', '3', '4', '5'],
-          correctOption: '3',
-        ),
-        const _Question(
-          id: 'n2',
-          prompt: 'What comes after 5?',
-          visual: '5 → ?',
-          options: ['4', '6', '7', '8'],
-          correctOption: '6',
-        ),
-        const _Question(
-          id: 'n3',
-          prompt: 'Which group has more?',
-          visual: '🍎🍎🍎  vs  🍊🍊',
-          options: ['Apples', 'Oranges', 'Same'],
-          correctOption: 'Apples',
-        ),
-        const _Question(
-          id: 'n4',
-          prompt: '2 + 3 = ?',
-          visual: '🌟🌟 + 🌟🌟🌟',
-          options: ['4', '5', '6', '7'],
-          correctOption: '5',
-        ),
-        const _Question(
-          id: 'n5',
-          prompt: 'Which number is the biggest?',
-          visual: '7   3   9   1',
-          options: ['7', '3', '9', '1'],
-          correctOption: '9',
-        ),
-        const _Question(
-          id: 'n1r',
-          prompt: 'How many stars are there?',
-          visual: '⭐ ⭐ ⭐',
-          options: ['2', '3', '4', '5'],
-          correctOption: '3',
-          isRepeated: true,
-        ),
-      ];
-
-    case ScreeningDomain.attention:
-      return [
-        const _Question(
-          id: 'a1',
-          prompt: 'Tap the RED shape',
-          visual: '🔵 🔴 🟡 🟢',
-          options: ['Blue', 'Red', 'Yellow', 'Green'],
-          correctOption: 'Red',
-        ),
-        const _Question(
-          id: 'a2',
-          prompt: 'Which animal is different?',
-          visual: '🐱 🐱 🐶 🐱',
-          options: ['1st cat', '2nd cat', 'dog', '4th cat'],
-          correctOption: 'dog',
-        ),
-        const _Question(
-          id: 'a3',
-          prompt: 'Tap the shape that does NOT belong',
-          visual: '🔺 🔺 🔺 ⬜',
-          options: ['Triangle 1', 'Triangle 2', 'Triangle 3', 'Square'],
-          correctOption: 'Square',
-        ),
-        const _Question(
-          id: 'a4',
-          prompt: 'What colour is missing? 🟦 🟥 __ 🟩',
-          visual: 'Blue, Red, ?, Green',
-          options: ['Blue', 'Yellow', 'Red', 'Green'],
-          correctOption: 'Yellow',
-        ),
-        const _Question(
-          id: 'a5',
-          prompt: 'Tap when you see a star ⭐',
-          visual: '🌙   ⭐   ☁️   ⭐',
-          options: ['Moon', 'Star', 'Cloud', 'No star'],
-          correctOption: 'Star',
-        ),
-        const _Question(
-          id: 'a1r',
-          prompt: 'Tap the RED shape',
-          visual: '🔵 🔴 🟡 🟢',
-          options: ['Blue', 'Red', 'Yellow', 'Green'],
-          correctOption: 'Red',
-          isRepeated: true,
-        ),
-      ];
-  }
-}
+import 'go_no_go_game.dart';
+import 'question_round.dart';
 
 // ─── Game Screen ─────────────────────────────────────────────────────────────
+//
+// Loads the screening session to find its language, then runs:
+// - literacy / numeracy: a QuestionRound built from the language's item bank
+//   by the SessionScheduler (2 practice items, 10 scored items, 3 repeats,
+//   options shuffled every time);
+// - attention-related task behaviour: the go/no-go game.
+// Prompts and instructions are played through PromptAudio (a no-op player
+// until an audio package is approved). The result is saved through
+// GameResultService, then the rule-based classification is regenerated.
 class GameScreen extends ConsumerStatefulWidget {
   const GameScreen({
     super.key,
@@ -210,231 +48,186 @@ class GameScreen extends ConsumerStatefulWidget {
   ConsumerState<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends ConsumerState<GameScreen>
-    with SingleTickerProviderStateMixin {
-  late final List<_Question> _questions;
+class _GameScreenState extends ConsumerState<GameScreen> {
   late final ScreeningDomain _domain;
-  final List<_Answer> _answers = [];
+  final Random _random = Random();
 
-  int _index = 0;
+  LanguageCode? _language;
+  List<ScheduledItem>? _schedule; // literacy and numeracy
+  List<GoNoGoTrial>? _trials; // attention-related task behaviour
+  bool _loadFailed = false;
+
   bool _hasStarted = false;
   bool _submitting = false;
-
-  DateTime? _questionStartedAt;
-  int _inactivityCount = 0;
-  Timer? _inactivityTimer;
-
-  // Flash animation
-  late final AnimationController _flashCtrl;
-  bool? _lastAnswerCorrect;
-
-  static const _inactivityThresholdSeconds = 10;
+  bool _saveFailed = false;
+  Future<void> Function()? _pendingSave;
 
   @override
   void initState() {
     super.initState();
     _domain = ScreeningDomainFirestore.fromValue(widget.domain);
-    _questions = _questionsFor(_domain);
-    _flashCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-    );
+    _loadSession();
   }
 
-  @override
-  void dispose() {
-    _inactivityTimer?.cancel();
-    _flashCtrl.dispose();
-    super.dispose();
-  }
-
-  void _startGame() {
-    setState(() {
-      _hasStarted = true;
-      _questionStartedAt = DateTime.now();
-    });
-    _startInactivityTimer();
-  }
-
-  void _startInactivityTimer() {
-    _inactivityTimer?.cancel();
-    _inactivityTimer = Timer(
-      const Duration(seconds: _inactivityThresholdSeconds),
-      () {
-        if (mounted) {
-          setState(() => _inactivityCount++);
-          _startInactivityTimer();
-        }
-      },
-    );
-  }
-
-  void _answerQuestion(String? selected) {
-    _inactivityTimer?.cancel();
-    final now = DateTime.now();
-    final responseMs = _questionStartedAt != null
-        ? now.difference(_questionStartedAt!).inMilliseconds
-        : 0;
-
-    final q = _questions[_index];
-    final isCorrect = selected == q.correctOption;
-    _answers.add(_Answer(
-      questionId: q.id,
-      selectedOption: selected,
-      isCorrect: isCorrect,
-      responseTimeMs: responseMs,
-      skipped: selected == null,
-    ));
-
-    // Flash feedback
-    setState(() => _lastAnswerCorrect = isCorrect);
-    Future.delayed(const Duration(milliseconds: 600),
-        () => setState(() => _lastAnswerCorrect = null));
-
-    if (_index == _questions.length - 1) {
-      _finishGame();
-      return;
-    }
-
-    setState(() {
-      _index++;
-      _questionStartedAt = DateTime.now();
-    });
-    _startInactivityTimer();
-  }
-
-  Future<void> _finishGame() async {
-    setState(() => _submitting = true);
-
+  Future<void> _loadSession() async {
     try {
       final uid = ref.read(authStateProvider).valueOrNull?.uid;
-      if (uid == null) throw Exception('Not signed in');
-
-      // Compute metrics
-      final totalQ = _answers.length;
-      final correct = _answers.where((a) => a.isCorrect).length;
-      final incorrect =
-          _answers.where((a) => !a.isCorrect && !a.skipped).length;
-      final avgMs = totalQ > 0
-          ? (_answers.fold<int>(0, (s, a) => s + a.responseTimeMs) ~/ totalQ)
-          : 0;
-      final repeatedAnswers = _answers
-          .where((a) =>
-              _questions.firstWhere((q) => q.id == a.questionId).isRepeated)
-          .toList();
-      final repeatedErrors = repeatedAnswers.where((a) => !a.isCorrect).length;
-
-      // Identify random response pattern: if first answer same as repeated answer
-      final firstAnswers = _answers.where((a) =>
-          !_questions.firstWhere((q) => q.id == a.questionId).isRepeated);
-      final pairedAnswers = _answers.where(
-          (a) => _questions.firstWhere((q) => q.id == a.questionId).isRepeated);
-
-      bool randomFlag = false;
-      // Pattern 1: repeated invalid patterns / mismatched original-repeated selections
-      for (final rep in pairedAnswers) {
-        final originalId = rep.questionId.replaceAll('r', '');
-        final original = firstAnswers.where((a) => a.questionId == originalId);
-        if (original.isNotEmpty &&
-            original.first.selectedOption != rep.selectedOption) {
-          randomFlag = true;
-          break;
+      if (uid == null) {
+        throw const MeekzException('Not signed in');
+      }
+      final session = await ScreeningSessionService().getSession(
+        userId: uid,
+        sessionId: widget.sessionId,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _language = session.language;
+        if (_domain == ScreeningDomain.attention) {
+          _trials = buildGoNoGoTrials(_random);
+        } else {
+          _schedule = SessionScheduler.build(
+            itemBankFor(session.language, _domain),
+            _random,
+          );
         }
-      }
-
-      // Pattern 2: 3 or more responses below 500ms
-      final fastAnswersCount =
-          _answers.where((a) => a.responseTimeMs < 500).length;
-      if (fastAnswersCount >= 3) {
-        randomFlag = true;
-      }
-
-      // Missed prompts: no response within 8 seconds or manual skips
-      final missedPrompts =
-          _answers.where((a) => a.skipped || a.responseTimeMs >= 8000).length;
-
-      // Calculate completion rate: completed scorable items / assigned scorable items
-      final scorableQuestions = _questions.where((q) => !q.isRepeated).toList();
-      final scorableAnswers = _answers.where((a) =>
-          !_questions.firstWhere((q) => q.id == a.questionId).isRepeated);
-      final scorableCompletedCount = scorableAnswers
-          .where((a) => !a.skipped && a.responseTimeMs < 8000)
-          .length;
-      final scorableTotalCount = scorableQuestions.length;
-      final completionRate = scorableTotalCount > 0
-          ? scorableCompletedCount / scorableTotalCount
-          : 0.0;
-
-      // Calculate consistency score: fraction of repeated questions matching originals
-      double consistencyScore = 1.0;
-      int matchCount = 0;
-      int repeatedCount = pairedAnswers.length;
-      for (final rep in pairedAnswers) {
-        final originalId = rep.questionId.replaceAll('r', '');
-        final original = firstAnswers.where((a) => a.questionId == originalId);
-        if (original.isNotEmpty &&
-            original.first.selectedOption == rep.selectedOption) {
-          matchCount++;
-        }
-      }
-      if (repeatedCount > 0) {
-        consistencyScore = matchCount / repeatedCount;
-      }
-
-      // Save game result
-      final gameResultService = GameResultService();
-      await gameResultService.saveGameResult(
-        userId: uid,
-        sessionId: widget.sessionId,
-        childId: widget.childId,
-        domain: _domain,
-        gameType: _domain.value,
-        totalQuestions: totalQ,
-        correctAnswers: correct,
-        incorrectAnswers: incorrect,
-        averageResponseTimeMs: avgMs,
-        missedPrompts: missedPrompts,
-        inactivityCount: _inactivityCount,
-        repeatedErrors: repeatedErrors,
-        randomResponseFlag: randomFlag,
-        completed: true,
-        completionRate: completionRate,
-        consistencyScore: consistencyScore,
-      );
-
-      // Update session
-      final sessionService = ScreeningSessionService();
-      final existingSession = await sessionService.getSession(
-        userId: uid,
-        sessionId: widget.sessionId,
-      );
-      final updatedDomains =
-          {...existingSession.domainsCompleted, _domain}.toList();
-      await sessionService.updateDomainsCompleted(
-        userId: uid,
-        sessionId: widget.sessionId,
-        domainsCompleted: updatedDomains,
-      );
-
-      // Generate risk classification
-      await RiskClassificationService().generateClassification(
-        userId: uid,
-        sessionId: widget.sessionId,
-      );
-
+      });
+    } catch (_) {
       if (mounted) {
-        context.pop(); // back to assessment menu
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Error saving result: $e'),
-          backgroundColor: MeekzColors.danger,
-        ));
-        setState(() => _submitting = false);
+        setState(() => _loadFailed = true);
       }
     }
   }
+
+  // ── Saving ─────────────────────────────────────────────────────────────
+
+  void _onQuestionsFinished(QuestionSessionResult r) {
+    _startSave(() => _save(
+          gameType: _domain.value,
+          totalQuestions: r.totalQuestions,
+          correctAnswers: r.correctAnswers,
+          incorrectAnswers: r.incorrectAnswers,
+          averageResponseTimeMs: r.averageResponseTimeMs,
+          missedPrompts: r.missedPrompts,
+          inactivityCount: r.inactivityCount,
+          repeatedErrors: r.repeatedErrors,
+          randomResponseFlag: r.randomResponseFlag,
+          completionRate: r.completionRate,
+          consistencyScore: r.consistencyScore,
+        ));
+  }
+
+  void _onGoNoGoFinished(GoNoGoMetrics m) {
+    _startSave(() => _save(
+          gameType: 'go_no_go',
+          totalQuestions: m.totalQuestions,
+          correctAnswers: m.correctAnswers,
+          incorrectAnswers: m.incorrectAnswers,
+          averageResponseTimeMs: m.averageResponseTimeMs,
+          missedPrompts: m.missedPrompts,
+          inactivityCount: m.inactivityCount,
+          repeatedErrors: m.repeatedErrors,
+          randomResponseFlag: m.randomResponseFlag,
+          // Every trial runs to the end, so the task is always complete.
+          completionRate: 1.0,
+          consistencyScore: null,
+          // Stored for description only; the classifier scores `accuracy`
+          // (correct / total). User decision, 17 Dec 2026.
+          balancedAccuracy: m.accuracy,
+        ));
+  }
+
+  void _startSave(Future<void> Function() save) {
+    _pendingSave = save;
+    _runSave();
+  }
+
+  Future<void> _runSave() async {
+    final save = _pendingSave;
+    if (save == null) {
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _saveFailed = false;
+    });
+    try {
+      await save();
+      if (mounted) {
+        context.pop(); // back to the assessment menu
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _saveFailed = true;
+        });
+      }
+    }
+  }
+
+  Future<void> _save({
+    required String gameType,
+    required int totalQuestions,
+    required int correctAnswers,
+    required int incorrectAnswers,
+    required int averageResponseTimeMs,
+    required int missedPrompts,
+    required int inactivityCount,
+    required int repeatedErrors,
+    required bool randomResponseFlag,
+    required double completionRate,
+    required double? consistencyScore,
+    double? balancedAccuracy,
+  }) async {
+    final uid = ref.read(authStateProvider).valueOrNull?.uid;
+    if (uid == null) {
+      throw const MeekzException('Not signed in');
+    }
+
+    await GameResultService().saveGameResult(
+      userId: uid,
+      sessionId: widget.sessionId,
+      childId: widget.childId,
+      domain: _domain,
+      gameType: gameType,
+      totalQuestions: totalQuestions,
+      correctAnswers: correctAnswers,
+      incorrectAnswers: incorrectAnswers,
+      averageResponseTimeMs: averageResponseTimeMs,
+      missedPrompts: missedPrompts,
+      inactivityCount: inactivityCount,
+      repeatedErrors: repeatedErrors,
+      randomResponseFlag: randomResponseFlag,
+      completed: true,
+      completionRate: completionRate,
+      consistencyScore: consistencyScore,
+      balancedAccuracy: balancedAccuracy,
+    );
+
+    // Update session
+    final sessionService = ScreeningSessionService();
+    final existingSession = await sessionService.getSession(
+      userId: uid,
+      sessionId: widget.sessionId,
+    );
+    final updatedDomains =
+        {...existingSession.domainsCompleted, _domain}.toList();
+    await sessionService.updateDomainsCompleted(
+      userId: uid,
+      sessionId: widget.sessionId,
+      domainsCompleted: updatedDomains,
+    );
+
+    // Generate risk classification
+    await RiskClassificationService().generateClassification(
+      userId: uid,
+      sessionId: widget.sessionId,
+    );
+  }
+
+  // ── Look ───────────────────────────────────────────────────────────────
 
   Color get _domainAccent => switch (_domain) {
         ScreeningDomain.literacy => MeekzColors.literacy,
@@ -460,10 +253,44 @@ class _GameScreenState extends ConsumerState<GameScreen>
         ScreeningDomain.attention => 'Attention',
       };
 
+  String get _activitySize {
+    final schedule = _schedule;
+    if (schedule != null) {
+      final practice =
+          schedule.where((s) => s.kind == SlotKind.practice).length;
+      return '$practice practice + ${schedule.length - practice} questions';
+    }
+    return '${GoNoGoDesign.practice.length} practice + '
+        '${GoNoGoDesign.scoredTrials} pictures · about 1 minute';
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_submitting) {
       return const Scaffold(body: LoadingBody(message: 'Saving results…'));
+    }
+
+    if (_saveFailed) {
+      return _ProblemScreen(
+        message: 'The result could not be saved. Please check the internet '
+            'connection and try again.',
+        retryLabel: 'Try again',
+        onRetry: _runSave,
+        onBack: () => context.pop(),
+      );
+    }
+
+    if (_loadFailed) {
+      return _ProblemScreen(
+        message: 'This activity could not be loaded. Please go back and '
+            'try again.',
+        onBack: () => context.pop(),
+      );
+    }
+
+    final language = _language;
+    if (language == null) {
+      return const Scaffold(body: LoadingBody(message: 'Loading…'));
     }
 
     if (!_hasStarted) {
@@ -471,28 +298,25 @@ class _GameScreenState extends ConsumerState<GameScreen>
         domain: _domain,
         domainLabel: _domainLabel,
         domainAccent: _domainAccent,
-        questionCount: _questions.length,
-        onStart: _startGame,
+        activitySize: _activitySize,
+        onStart: () => setState(() => _hasStarted = true),
         onBack: () => context.pop(),
       );
     }
 
-    final q = _questions[_index];
-    final flashBg = _lastAnswerCorrect == null
-        ? MeekzColors.surface
-        : (_lastAnswerCorrect!
-            ? const Color(0xFFDDF1E2)
-            : const Color(0xFFFFE0DE));
+    final audio = ref.read(promptAudioProvider);
+    final trials = _trials;
+    final schedule = _schedule;
 
     return Scaffold(
-      backgroundColor: flashBg,
+      backgroundColor: MeekzColors.surface,
       appBar: AppBar(
-        backgroundColor: flashBg,
+        backgroundColor: MeekzColors.surface,
         title: Row(
           children: [
             Text(_domainEmoji, style: const TextStyle(fontSize: 18)),
             const SizedBox(width: 8),
-            Text('$_domainLabel — Q${_index + 1} / ${_questions.length}'),
+            Text(_domainLabel),
           ],
         ),
         leading: const SizedBox.shrink(),
@@ -504,89 +328,28 @@ class _GameScreenState extends ConsumerState<GameScreen>
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // ── Thick domain-coloured progress bar ────────────────────────
-          LinearProgressIndicator(
-            value: (_index + 1) / _questions.length,
-            minHeight: 10,
-            backgroundColor: _domainBg,
-            valueColor: AlwaysStoppedAnimation(_domainAccent),
-          ),
-
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 12),
-                  // ── Prompt ─────────────────────────────────────────────
-                  Text(
-                    q.prompt,
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.quicksand(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: MeekzColors.ink,
-                      height: 1.3,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // ── Visual — coloured domain card ─────────────────────
-                  Container(
-                    constraints: const BoxConstraints(minHeight: 130),
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      color: _domainBg,
-                      borderRadius: BorderRadius.circular(MeekzRadius.xl),
-                      border: Border.all(
-                          color: _domainAccent.withValues(alpha: 0.45),
-                          width: 2),
-                    ),
-                    child: Center(
-                      child: Text(
-                        q.visual,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.quicksand(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w900,
-                          color: MeekzColors.ink,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // ── Options ────────────────────────────────────────────
-                  ...q.options.map(
-                    (option) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _OptionButton(
-                        label: option,
-                        accentColor: _domainAccent,
-                        onTap: () => _answerQuestion(option),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-
-                  // ── Skip ───────────────────────────────────────────────
-                  TextButton(
-                    onPressed: () => _answerQuestion(null),
-                    child: Text(
-                      'Skip this question',
-                      style: GoogleFonts.quicksand(
-                          color: MeekzColors.muted, fontSize: 14),
-                    ),
-                  ),
-                ],
+      body: SafeArea(
+        child: trials != null
+            ? GoNoGoGame(
+                trials: trials,
+                text: GoNoGoText.forLanguage(language, startButton: 'Start'),
+                onFinished: _onGoNoGoFinished,
+                onInstructionShown: (key) =>
+                    audio.play(instructionClipId(language, key)),
+              )
+            : QuestionRound(
+                schedule: schedule!,
+                language: language,
+                text: const QuestionRoundText(
+                  startButton: 'Start',
+                  skipButton: 'Skip this question',
+                  practiceLabel: 'Practice',
+                ),
+                audio: audio,
+                accent: _domainAccent,
+                accentBackground: _domainBg,
+                onFinished: _onQuestionsFinished,
               ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -619,12 +382,69 @@ class _GameScreenState extends ConsumerState<GameScreen>
   }
 }
 
+/// A friendly message instead of a raw error (AGENTS.md: users never see
+/// unhandled error messages).
+class _ProblemScreen extends StatelessWidget {
+  const _ProblemScreen({
+    required this.message,
+    required this.onBack,
+    this.retryLabel,
+    this.onRetry,
+  });
+
+  final String message;
+  final VoidCallback onBack;
+  final String? retryLabel;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: MeekzColors.background,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.cloud_off_rounded,
+                  size: 56, color: MeekzColors.muted),
+              const SizedBox(height: 16),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style:
+                    GoogleFonts.quicksand(fontSize: 16, color: MeekzColors.ink),
+              ),
+              const SizedBox(height: 24),
+              if (onRetry != null) ...[
+                MeekzButton(
+                  label: retryLabel ?? 'Try again',
+                  onPressed: onRetry,
+                  icon: Icons.refresh_rounded,
+                ),
+                const SizedBox(height: 12),
+              ],
+              MeekzButton(
+                label: 'Back',
+                onPressed: onBack,
+                variant: MeekzButtonVariant.secondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _InstructionScreen extends StatelessWidget {
   const _InstructionScreen({
     required this.domain,
     required this.domainLabel,
     required this.domainAccent,
-    required this.questionCount,
+    required this.activitySize,
     required this.onStart,
     required this.onBack,
   });
@@ -632,17 +452,19 @@ class _InstructionScreen extends StatelessWidget {
   final ScreeningDomain domain;
   final String domainLabel;
   final Color domainAccent;
-  final int questionCount;
+  final String activitySize;
   final VoidCallback onStart;
   final VoidCallback onBack;
 
+  // Adult-facing. Spoken audio is not added yet, so the adult reads each
+  // question aloud exactly as written.
   String get _instructions => switch (domain) {
         ScreeningDomain.literacy =>
-          'You will see letters and words. Help the child pick the correct answer by tapping the button. Take your time — there is no rush.',
+          'Your child will answer short questions about letters, sounds and words by tapping an answer. There are 2 practice questions first. Read each question aloud exactly as written, but do not point to or hint at the answer.',
         ScreeningDomain.numeracy =>
-          'You will see numbers and groups of objects. Help the child pick the correct answer. Read each question aloud if needed.',
+          'Your child will answer short questions about numbers, counting and comparing by tapping an answer. There are 2 practice questions first. Read each question aloud exactly as written, but do not point to or hint at the answer.',
         ScreeningDomain.attention =>
-          'You will see shapes and colours. Ask the child to tap the correct answer as quickly as they can. Watch for hesitation or random tapping.',
+          'Your child will see a star, a moon or a cloud, one at a time. They tap the star only, as quickly as they can, and do not tap the moon or the cloud. There are 3 practice pictures first. Please do not help during the game.',
       };
 
   // Background colour behind the instruction screen header card
@@ -697,7 +519,7 @@ class _InstructionScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '$questionCount questions · Tap the best answer for the child',
+                    activitySize,
                     textAlign: TextAlign.center,
                     style: GoogleFonts.quicksand(
                         fontSize: 13, color: MeekzColors.muted),
@@ -737,102 +559,6 @@ class _InstructionScreen extends StatelessWidget {
               variant: MeekzButtonVariant.secondary,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _OptionButton extends StatefulWidget {
-  const _OptionButton({
-    required this.label,
-    required this.accentColor,
-    required this.onTap,
-  });
-
-  final String label;
-  final Color accentColor;
-  final VoidCallback onTap;
-
-  @override
-  State<_OptionButton> createState() => _OptionButtonState();
-}
-
-class _OptionButtonState extends State<_OptionButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _scaleCtrl;
-  late final Animation<double> _scale;
-
-  @override
-  void initState() {
-    super.initState();
-    _scaleCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 100),
-      lowerBound: 0.96,
-      upperBound: 1.0,
-      value: 1.0,
-    );
-    _scale = _scaleCtrl;
-  }
-
-  @override
-  void dispose() {
-    _scaleCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => _scaleCtrl.reverse(),
-      onTapUp: (_) {
-        _scaleCtrl.forward();
-        widget.onTap();
-      },
-      onTapCancel: () => _scaleCtrl.forward(),
-      child: ScaleTransition(
-        scale: _scale,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 76),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          decoration: BoxDecoration(
-            color: MeekzColors.surface,
-            borderRadius: BorderRadius.circular(MeekzRadius.lg),
-            border: Border.all(color: MeekzColors.border, width: 1.5),
-            boxShadow: [
-              BoxShadow(
-                color: MeekzColors.ink.withValues(alpha: 0.06),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              // Left accent stripe — domain colour always visible
-              Container(
-                width: 4,
-                height: 36,
-                margin: const EdgeInsets.only(right: 14),
-                decoration: BoxDecoration(
-                  color: widget.accentColor,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  widget.label,
-                  textAlign: TextAlign.left,
-                  style: GoogleFonts.quicksand(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: MeekzColors.ink,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
