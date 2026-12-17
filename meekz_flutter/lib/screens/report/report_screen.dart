@@ -11,6 +11,7 @@ import '../../services/result_summary_service.dart';
 import '../../classification/risk_classification_service.dart';
 import '../../services/app_providers.dart';
 import '../../services/app_router.dart';
+import '../../services/app_strings.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 
@@ -85,8 +86,10 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = ref.watch(selectedLanguageProvider);
+    String t(AppText key) => appText(lang, key);
     if (_loading) {
-      return const Scaffold(body: LoadingBody(message: 'Generating report…'));
+      return Scaffold(body: LoadingBody(message: t(AppText.reportGenerating)));
     }
     if (_error != null) {
       return Scaffold(body: ErrorBody(message: _error!, onRetry: _load));
@@ -98,7 +101,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     return Scaffold(
       backgroundColor: MeekzColors.background,
       appBar: AppBar(
-        title: const Text('Screening Report'),
+        title: Text(t(AppText.reportTitle)),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.go(MeekzRoutes.dashboard),
@@ -110,7 +113,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           const SizedBox(height: 20),
 
           // ── Overall indicator banner ───────────────────────────────────
-          _OverallBanner(classification: cls),
+          _OverallBanner(classification: cls, language: lang),
           const SizedBox(height: 16),
 
           // ── Reliability notice ────────────────────────────────
@@ -119,15 +122,15 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
 
           // ── Domain breakdown ──────────────────────────────────────────
           SectionHeader(
-            title: 'Domain Indicators',
-            subtitle: 'Based on completed activities',
+            title: t(AppText.reportDomainIndicators),
+            subtitle: t(AppText.reportBasedOnActivities),
           ),
           const SizedBox(height: 14),
-          _DomainBreakdown(classification: cls),
+          _DomainBreakdown(classification: cls, language: lang),
           const SizedBox(height: 24),
 
           // ── Summary ───────────────────────────────────────────────────
-          SectionHeader(title: 'What the results suggest'),
+          SectionHeader(title: t(AppText.reportWhatResultsSuggest)),
           const SizedBox(height: 12),
           MeekzCard(
             child: Text(
@@ -142,7 +145,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           const SizedBox(height: 24),
 
           // ── Recommendations ───────────────────────────────────────────
-          SectionHeader(title: 'Recommended next steps'),
+          SectionHeader(title: t(AppText.reportNextSteps)),
           const SizedBox(height: 12),
           MeekzCard(
             child: Row(
@@ -170,20 +173,24 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           if (summary.createdAt != null)
             Center(
               child: Text(
-                'Generated on ${DateFormat('d MMM yyyy').format(summary.createdAt!)}',
-                style:
-                    GoogleFonts.quicksand(fontSize: 12, color: MeekzColors.muted),
+                appText(lang, AppText.reportGeneratedOn, {
+                  'date': DateFormat('d MMM yyyy').format(summary.createdAt!),
+                }),
+                style: GoogleFonts.quicksand(
+                    fontSize: 12, color: MeekzColors.muted),
               ),
             ),
           const SizedBox(height: 24),
 
           // ── Disclaimer (always visible) ───────────────────────────────
-          DisclaimerBanner(text: cls.disclaimer),
+          // Shown in the app's language. The stored English disclaimer
+          // (cls.disclaimer) stays on the classification record unchanged.
+          DisclaimerBanner(text: requiredDisclaimerText(lang)),
           const SizedBox(height: 28),
 
           // ── Actions ───────────────────────────────────────────────────
           MeekzButton(
-            label: 'Back to Dashboard',
+            label: t(AppText.reportBackToDashboard),
             onPressed: () => context.go(MeekzRoutes.dashboard),
             variant: MeekzButtonVariant.secondary,
             icon: Icons.home_rounded,
@@ -196,32 +203,33 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
 
 // ─── Overall indicator banner ─────────────────────────────────────────────────
 class _OverallBanner extends StatelessWidget {
-  const _OverallBanner({required this.classification});
+  const _OverallBanner({required this.classification, required this.language});
   final RiskClassification classification;
+  final LanguageCode language;
 
   @override
   Widget build(BuildContext context) {
     final (label, color, bg, icon) = switch (classification.overallIndicator) {
       IndicatorLevel.low => (
-          'Low Indicator',
+          appText(language, AppText.indicatorLow),
           MeekzColors.indicatorLow,
           MeekzColors.indicatorLowBg,
           Icons.check_circle_outline_rounded,
         ),
       IndicatorLevel.moderate => (
-          'Moderate Indicator',
+          appText(language, AppText.indicatorModerate),
           MeekzColors.indicatorModerate,
           MeekzColors.indicatorModerateBg,
           Icons.info_outline_rounded,
         ),
       IndicatorLevel.high => (
-          'High Indicator',
+          appText(language, AppText.indicatorHigh),
           MeekzColors.indicatorHigh,
           MeekzColors.indicatorHighBg,
           Icons.warning_amber_rounded,
         ),
       IndicatorLevel.inconclusive => (
-          'Inconclusive',
+          appText(language, AppText.indicatorInconclusive),
           MeekzColors.indicatorNone,
           MeekzColors.indicatorNoneBg,
           Icons.help_outline_rounded,
@@ -244,7 +252,7 @@ class _OverallBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Overall',
+                  appText(language, AppText.reportOverall),
                   style: GoogleFonts.quicksand(
                       fontSize: 12, color: color, fontWeight: FontWeight.w600),
                 ),
@@ -267,8 +275,10 @@ class _OverallBanner extends StatelessWidget {
 
 // ─── Domain breakdown ─────────────────────────────────────────────────────────
 class _DomainBreakdown extends StatelessWidget {
-  const _DomainBreakdown({required this.classification});
+  const _DomainBreakdown(
+      {required this.classification, required this.language});
   final RiskClassification classification;
+  final LanguageCode language;
 
   @override
   Widget build(BuildContext context) {
@@ -276,21 +286,21 @@ class _DomainBreakdown extends StatelessWidget {
       (
         ScreeningDomain.literacy,
         classification.literacyIndicator,
-        '📚 Literacy',
+        '📚 ${appText(language, AppText.domainLiteracy)}',
         MeekzColors.literacy,
         MeekzColors.literacyBg,
       ),
       (
         ScreeningDomain.numeracy,
         classification.numeracyIndicator,
-        '🔢 Numeracy',
+        '🔢 ${appText(language, AppText.domainNumeracy)}',
         MeekzColors.numeracy,
         MeekzColors.numeracyBg,
       ),
       (
         ScreeningDomain.attention,
         classification.attentionIndicator,
-        '🎯 Attention',
+        '🎯 ${appText(language, AppText.domainAttention)}',
         MeekzColors.attention,
         MeekzColors.attentionBg,
       ),
