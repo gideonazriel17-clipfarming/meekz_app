@@ -136,6 +136,7 @@ meekz/
 ├── explanation_worker/        ← Cloudflare Worker that calls OpenRouter. Imports functions/safety and functions/templates; does not copy them.
 ├── test/
 │   ├── classification_test/   ← Unit tests for rule-based classification
+│   ├── game_content_test/     ← Unit tests for lib/game_content/ (item banks, scheduler, flags, go/no-go)
 │   └── functions_test/        ← Tests for Cloud Function behaviour
 └── .env.example               ← Lists required environment variables. No real values.
 ```

@@ -19,13 +19,14 @@ All work is on the `develop` branch (pushed to GitHub as a backup; `main` untouc
 | 0410e2e | Replaced an obsolete Node region test |
 | 712c8b8 | `firestore.rules`: owner may **create** a `resultSummaries` doc with `generatedBy: 'ai'`; 12 emulator tests (**not deployed**) |
 | 92f9a01, 8ade39b, 622dcfb, 805de10 | `lib/game_content/`: item banks (ms, zh marked DRAFT), option shuffling, repeated-pair scheduler (explicit pair IDs), provisional thresholds, question-item random flag, go/no-go logic. **Not wired into `game_screen.dart`.** |
-| (this commit) | Docs: this file, README deployment section, `.env.example` notes |
+| 890d394 | Docs: this file, README deployment section, `.env.example` notes |
+| c2fce43 | Android build: Gradle 8.14 → 9.5.0, AGP 8.11.1 → 9.3.1, Kotlin plugin 2.2.20 → 2.4.20 (matching Flutter 3.50.2's own template); `kotlinOptions` → `kotlin { compilerOptions }`; `gradle.properties` keeps `android.newDsl=false` and `android.builtInKotlin=false` |
 
 **Verified by running:** Node tests 106 pass (12 rules tests skip without an emulator); the 12 rules tests pass in the Firestore emulator (and the old rule fails exactly the new `'ai'` test); `flutter test` and `flutter analyze` (see the overnight log for counts); `wrangler deploy --dry-run` bundles (32 KiB, no secrets); local CPU estimate about 1 ms per request.
 
 **Not verified:** real Google tokens, real Firestore over REST, real OpenRouter, Cloudflare's own CPU figure, the deployed rules, and any run of the app on a device.
 
-**Blocker: the Android build.** The Flutter SDK on this PC is 3.50.2, which requires Gradle 9.3.1+ and Android Gradle Plugin 9.x. The project uses Gradle 8.14 and AGP 8.11.1, so `flutter build apk` / `flutter run` fail (`Your project's Gradle version (8.14.0) is lower than Flutter's minimum supported version of 9.3.1`; skipping that check fails with a missing AGP 9 method). Fixing it is a tooling upgrade and needs the user's approval. (An earlier "stuck" build was a slow 224 MB Gradle download into `D:\GradleCache` that got cut off; the zip was replaced with the verified copy from `%USERPROFILE%\.gradle`.)
+**Android build: fixed (17 Dec, commit c2fce43).** Flutter 3.50.2 requires Gradle 9.3.1+ and AGP 9.x; the project was on Gradle 8.14 and AGP 8.11.1, so the build failed. With the user's approval the project now uses Gradle 9.5.0, AGP 9.3.1 and Kotlin plugin 2.4.20, and both `flutter build apk --debug` and `flutter build apk --release` succeed (run with `GRADLE_USER_HOME=D:\GradleCache`; release APK 52.2 MB, 17 Dec). The release build is still signed with the **debug key** (see `android/app/build.gradle.kts`), so it is fine for testing on phones but not for the Play Store. The build prints a warning that the app and `shared_preferences_android` still apply the Kotlin Gradle Plugin; future Flutter versions will require "built-in Kotlin" (later task; a plugin upgrade needs the user's permission). (An earlier "stuck" build was a slow 224 MB Gradle download into `D:\GradleCache` that got cut off; the zip was replaced with the verified copy from `%USERPROFILE%\.gradle`.)
 
 **Tools on this PC:** Firebase CLI 15.40.0 (global npm). Java 21 (portable Temurin, SHA-256 checked) in `D:\tools\jdk-21`, used only inside the emulator command; system Java is 8 and Android Studio's is 17. `GRADLE_USER_HOME=D:\GradleCache`.
 
@@ -133,11 +134,11 @@ Verified by the user: `node --test "test/functions_test/*.test.js"` passes 57; `
 Order agreed with the user: rules first (so a real test does not silently fall back to templates), then the Worker.
 
 1. **Rules deploy (needs the user's approval):** the user runs `firebase login` in their own Command Prompt, then `firebase deploy --only firestore:rules --project fyp1-80266`.
-2. **Android build (needs the user's approval):** upgrade Gradle wrapper 8.14 → 9.x and AGP 8.11.1 → 9.x (both already in `D:\GradleCache`), as its own commit, or pin an older Flutter SDK. Then `flutter run` on the emulator.
+2. **Android build:** done (c2fce43, see section 0). Next: `flutter run` on a phone or emulator.
 3. **Worker deploy (needs the user's approval):** free Cloudflare account; in `explanation_worker`: `npm ci`, `npx wrangler login`, `npx wrangler secret put OPENROUTER_API_KEY` (the user types the key at the hidden prompt), `npx wrangler deploy`. Then run the app with `--dart-define=MEEKZ_EXPLANATION_URL=<the printed https address>`.
 4. End-to-end test with a **brand-new** screening session; `npx wrangler tail` for `ai_attempt_finished`; Cloudflare dashboard CPU time (free limit 10 ms; if it does not fit, consider Supabase Edge Functions).
 5. Last, as its own commit: remove the unused `cloud_functions` package, only after the Worker works end to end on a real device.
-6. Then wire `lib/game_content/` into the game screen (with audio, after the user approves an audio package).
+6. Then wire `lib/game_content/` into the game screen (with audio, after the user approves an audio package). **Before proposing any audio package, check that it works with `android.newDsl=false` and `android.builtInKotlin=false` (the settings in `android/gradle.properties` that AGP 9 needs for the current plugins), and tell the user what was checked.**
 
 ## 7. Immediate next task: deploy the function (SUPERSEDED by 7b)
 
@@ -169,6 +170,18 @@ Proposed design (full spec: "Meekz Game Content Specification (Draft v0.1)", a C
 - Engineering steps: content layer with one item bank per language; read language from the session; option shuffling and repeated-pair scheduler; audio playback, instructions and practice flow; go/no-go widget; metric mapping; tests (content integrity, scheduler, metric mapping, go/no-go maths); localise the rest of the UI.
 
 **Update 17 Dec 2026:** the user approved audio option B, the `lib/game_content/` folder, the go/no-go mapping and the revised random-flag rule, and Dr Michael approved the scope change. Built (pure logic, tested, not wired into the screen): item banks (en; ms and zh marked DRAFT, zh literacy skills pending a Chinese-language teacher), option shuffling, repeated-pair scheduler with explicit pair IDs, `provisional_thresholds.dart`, question-item random flag, go/no-go trials/scoring/balanced accuracy. Finding: `saveGameResult` and the classifier both compute accuracy as correct/total, so balanced accuracy cannot reach the classifier without a change in `lib/classification/` (needs explicit instruction). Not started: audio package (ask first), wiring into `game_screen.dart`, practice flow UI, UI localisation.
+
+**Decisions (user, 17 Dec 2026): how go/no-go reaches the classifier.**
+- **`lib/classification/` is not changed.** Balanced accuracy stays a computed, stored but **unscored** metric. When the go/no-go screen is wired in, save it as its own field (for example `balancedAccuracy`) next to the existing fields. The `gameResults` create rule checks required fields but has no `hasOnly` list, so an extra field is accepted without a rules change.
+- **What the classifier actually scores.** `GameResultService.saveGameResult` and `RiskClassificationService._aggregateDomainMetrics` both recompute `accuracy` as `correctAnswers / totalQuestions`. So the attention-related indicator scores go/no-go on **plain accuracy**: (hits + correct rejections) / 30, not balanced accuracy. A child who taps every picture would get about 70% plain accuracy (balanced: 50%). This is a known limitation for the report.
+- **`repeatedErrors` and response time earn no points.** The classifier sums them (`_aggregateDomainMetrics`) but its six point categories are accuracy, consistency, missed prompts, completion, random response and inactivity. `repeatedErrorsHighThreshold` is defined but unused, and `averageResponseTimeMs` is never compared with a threshold. Both are stored for description only.
+- The random-response flag is still counted twice (consistency + random response), as noted in section 10.
+
+**Scoring interpretations approved by the user (17 Dec 2026), as implemented in `lib/game_content/`:**
+1. `repeatedErrors` counts taps on two no-go trials in a row **among the no-go trials** (stars in between are allowed).
+2. Fast taps (under 200 ms) count on **any** scored trial, out of all 30.
+3. A reaction time of exactly 200 ms is **not** "under 200 ms"; a share of exactly 20% (fast taps) or 80% (no-go taps) **does** reach the threshold.
+4. A skipped question makes its repeated pair **incomplete**, not a mismatch; skips and practice answers never count as "answered before the audio ended".
 
 **Do not implement until the user confirms:** audio approach and permission to add an audio package; permission to add a game content folder; the go/no-go metric mapping and the revised random-flag rule (this touches how results feed `RiskClassificationService`; any change inside `lib/classification/` needs explicit instruction and a matching Chapter 3 update); Dr Michael's approval of the scope change; ethics and school access for UAT.
 
