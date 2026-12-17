@@ -31,6 +31,7 @@ class GameResultService {
     required bool completed,
     double? completionRate,
     double? consistencyScore,
+    double? balancedAccuracy,
   }) async {
     _validateMetrics(
       totalQuestions: totalQuestions,
@@ -42,11 +43,65 @@ class GameResultService {
       repeatedErrors: repeatedErrors,
     );
 
-    final accuracy = correctAnswers / totalQuestions;
     final doc = _gameResults.doc();
 
     await doc.set({
-      'resultId': doc.id,
+      ...buildGameResultDocument(
+        resultId: doc.id,
+        userId: userId,
+        sessionId: sessionId,
+        childId: childId,
+        domain: domain,
+        gameType: gameType,
+        totalQuestions: totalQuestions,
+        correctAnswers: correctAnswers,
+        incorrectAnswers: incorrectAnswers,
+        averageResponseTimeMs: averageResponseTimeMs,
+        missedPrompts: missedPrompts,
+        inactivityCount: inactivityCount,
+        repeatedErrors: repeatedErrors,
+        randomResponseFlag: randomResponseFlag,
+        completed: completed,
+        completionRate: completionRate,
+        consistencyScore: consistencyScore,
+        balancedAccuracy: balancedAccuracy,
+      ),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    final snapshot = await doc.get();
+    return GameResult.fromFirestore(snapshot.data()!);
+  }
+
+  /// The gameResults document (without `createdAt`).
+  ///
+  /// `accuracy` is always plain correctAnswers / totalQuestions: this is
+  /// what the rule-based classifier scores. [balancedAccuracy] (go/no-go
+  /// only) is stored as its own field for description; it earns no points
+  /// (user decision, 17 Dec 2026). It is omitted when null.
+  static Map<String, Object?> buildGameResultDocument({
+    required String resultId,
+    required String userId,
+    required String sessionId,
+    required String childId,
+    required ScreeningDomain domain,
+    required String gameType,
+    required int totalQuestions,
+    required int correctAnswers,
+    required int incorrectAnswers,
+    required int averageResponseTimeMs,
+    required int missedPrompts,
+    required int inactivityCount,
+    required int repeatedErrors,
+    required bool randomResponseFlag,
+    required bool completed,
+    double? completionRate,
+    double? consistencyScore,
+    double? balancedAccuracy,
+  }) {
+    final accuracy = correctAnswers / totalQuestions;
+    return {
+      'resultId': resultId,
       'sessionId': sessionId,
       'childId': childId,
       'userId': userId,
@@ -64,11 +119,10 @@ class GameResultService {
       'completed': completed,
       'completionRate': completionRate,
       'consistencyScore': consistencyScore,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-
-    final snapshot = await doc.get();
-    return GameResult.fromFirestore(snapshot.data()!);
+      if (balancedAccuracy != null)
+        'balancedAccuracy':
+            double.parse(balancedAccuracy.toStringAsFixed(4)),
+    };
   }
 
   Future<List<GameResult>> getResultsForSession({
