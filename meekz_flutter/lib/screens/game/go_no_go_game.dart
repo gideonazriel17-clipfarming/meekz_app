@@ -55,6 +55,7 @@ class GoNoGoText {
         InstructionKey.goNoGoTappedNoGo => tappedNoGo,
         InstructionKey.goNoGoScoredIntro => scoredIntro,
         InstructionKey.goNoGoFinished => finished,
+        _ => throw ArgumentError.value(key, 'key', 'not a go/no-go line'),
       };
 }
 

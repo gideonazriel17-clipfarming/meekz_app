@@ -18,7 +18,14 @@ enum InstructionKey {
   goNoGoMissedStar('gng_missed_star'),
   goNoGoTappedNoGo('gng_tapped_no_go'),
   goNoGoScoredIntro('gng_scored_intro'),
-  goNoGoFinished('gng_finished');
+  goNoGoFinished('gng_finished'),
+
+  // ── Question games (literacy and numeracy) ────────────────────────────
+  questionPracticeIntro('q_practice_intro'),
+  questionPracticeCorrect('q_practice_correct'),
+  questionPracticeTryAgain('q_practice_try_again'),
+  questionScoredIntro('q_scored_intro'),
+  questionFinished('q_finished');
 
   const InstructionKey(this.id);
 
@@ -31,6 +38,11 @@ ContentReviewStatus instructionReviewStatus(LanguageCode language) =>
     language == LanguageCode.en
         ? ContentReviewStatus.reviewed
         : ContentReviewStatus.draft;
+
+/// The audio clip ID for [key] in [language], for example
+/// `ins_en_gng_well_done`. Item prompts use their item ID as the clip ID.
+String instructionClipId(LanguageCode language, InstructionKey key) =>
+    'ins_${language.name}_${key.id}';
 
 /// The instruction text for [key] in [language].
 String instructionText(LanguageCode language, InstructionKey key) =>
@@ -46,6 +58,14 @@ const Map<LanguageCode, Map<InstructionKey, String>> _texts = {
     InstructionKey.goNoGoScoredIntro:
         'Now let us play. Tap only the stars, as quickly as you can.',
     InstructionKey.goNoGoFinished: 'All done. Great job!',
+    InstructionKey.questionPracticeIntro:
+        'Let us practise first. Listen, then tap your answer.',
+    InstructionKey.questionPracticeCorrect: 'That is right!',
+    InstructionKey.questionPracticeTryAgain:
+        'Good try! This is the right answer.',
+    InstructionKey.questionScoredIntro:
+        'Now it is your turn. Listen carefully, then tap your answer.',
+    InstructionKey.questionFinished: 'All done. Great job!',
   },
   // DRAFT: needs a native Malay speaker's check.
   LanguageCode.ms: {
@@ -57,6 +77,14 @@ const Map<LanguageCode, Map<InstructionKey, String>> _texts = {
     InstructionKey.goNoGoScoredIntro:
         'Sekarang mari bermain. Ketik bintang sahaja, secepat yang boleh.',
     InstructionKey.goNoGoFinished: 'Sudah selesai. Syabas!',
+    InstructionKey.questionPracticeIntro:
+        'Mari berlatih dahulu. Dengar, kemudian ketik jawapan kamu.',
+    InstructionKey.questionPracticeCorrect: 'Betul!',
+    InstructionKey.questionPracticeTryAgain:
+        'Cubaan yang baik! Ini jawapan yang betul.',
+    InstructionKey.questionScoredIntro:
+        'Sekarang giliran kamu. Dengar baik-baik, kemudian ketik jawapan kamu.',
+    InstructionKey.questionFinished: 'Sudah selesai. Syabas!',
   },
   // DRAFT: needs a native Mandarin speaker's check.
   LanguageCode.zh: {
@@ -66,5 +94,10 @@ const Map<LanguageCode, Map<InstructionKey, String>> _texts = {
     InstructionKey.goNoGoTappedNoGo: '哎呀！月亮和云不要点。',
     InstructionKey.goNoGoScoredIntro: '现在开始游戏。只点星星，越快越好。',
     InstructionKey.goNoGoFinished: '完成了，你真棒！',
+    InstructionKey.questionPracticeIntro: '我们先来练习。先听，再点你的答案。',
+    InstructionKey.questionPracticeCorrect: '答对了！',
+    InstructionKey.questionPracticeTryAgain: '试得很好！这是正确答案。',
+    InstructionKey.questionScoredIntro: '现在轮到你了。仔细听，然后点你的答案。',
+    InstructionKey.questionFinished: '完成了，你真棒！',
   },
 };

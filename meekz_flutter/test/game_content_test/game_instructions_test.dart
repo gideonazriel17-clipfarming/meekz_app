@@ -48,6 +48,28 @@ void main() {
     expect(InstructionKey.goNoGoFinished.id, 'gng_finished');
   });
 
+  test('question-game instruction IDs are pinned', () {
+    expect(InstructionKey.questionPracticeIntro.id, 'q_practice_intro');
+    expect(InstructionKey.questionPracticeCorrect.id, 'q_practice_correct');
+    expect(InstructionKey.questionPracticeTryAgain.id, 'q_practice_try_again');
+    expect(InstructionKey.questionScoredIntro.id, 'q_scored_intro');
+    expect(InstructionKey.questionFinished.id, 'q_finished');
+  });
+
+  test('instruction audio clip IDs combine "ins", the language and the ID', () {
+    expect(instructionClipId(LanguageCode.en, InstructionKey.goNoGoWellDone),
+        'ins_en_gng_well_done');
+    expect(
+        instructionClipId(LanguageCode.zh, InstructionKey.questionScoredIntro),
+        'ins_zh_q_scored_intro');
+    final ids = {
+      for (final language in LanguageCode.values)
+        for (final key in InstructionKey.values)
+          instructionClipId(language, key),
+    };
+    expect(ids, hasLength(LanguageCode.values.length * InstructionKey.values.length));
+  });
+
   test('Malay and Mandarin wording is marked DRAFT; English is not', () {
     expect(instructionReviewStatus(LanguageCode.en),
         ContentReviewStatus.reviewed);
