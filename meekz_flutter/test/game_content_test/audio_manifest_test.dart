@@ -3,6 +3,7 @@ import 'package:meekz/game_content/audio_manifest.dart';
 import 'package:meekz/game_content/game_instructions.dart';
 import 'package:meekz/game_content/game_item.dart';
 import 'package:meekz/game_content/item_banks.dart';
+import 'package:meekz/game_content/tap_banks.dart';
 import 'package:meekz/models/app_enums.dart';
 
 void main() {
@@ -24,6 +25,26 @@ void main() {
     }
     expect(manifest.where((c) => c.kind == AudioClipKind.itemPrompt),
         hasLength(items));
+  });
+
+  test('every tap-target prompt has exactly one clip; a shared prompt '
+      '(for example "Which side has more dots?") has one clip for all trials',
+      () {
+    final clipIds = <String>{};
+    for (final bank in allTapRoundBanks) {
+      for (final item in [...bank.practiceItems, ...bank.scoredItems]) {
+        clipIds.add(item.promptClipId);
+        final clip = byId[item.promptClipId];
+        expect(clip, isNotNull, reason: item.id);
+        expect(clip!.text, item.prompt);
+        expect(clip.kind, AudioClipKind.tapPrompt);
+        expect(clip.language, bank.language);
+        expect(clip.reviewStatus, bank.reviewStatus);
+      }
+    }
+    expect(manifest.where((c) => c.kind == AudioClipKind.tapPrompt),
+        hasLength(clipIds.length));
+    expect(byId['more_en_dots']!.text, 'Which side has more dots? Tap it quickly.');
   });
 
   test('every instruction in every language has exactly one clip', () {

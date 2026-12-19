@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meekz/game_content/game_instructions.dart';
 import 'package:meekz/game_content/game_item.dart';
+import 'package:meekz/game_content/tap_target_items.dart';
 import 'package:meekz/models/app_enums.dart';
 
 /// Diagnostic or labelling words that must never appear in child-facing
@@ -54,6 +55,38 @@ void main() {
     expect(InstructionKey.questionPracticeTryAgain.id, 'q_practice_try_again');
     expect(InstructionKey.questionScoredIntro.id, 'q_scored_intro');
     expect(InstructionKey.questionFinished.id, 'q_finished');
+  });
+
+  test('tap-target game instruction IDs are pinned', () {
+    expect(InstructionKey.tapLettersTitle.id, 'tap_letters_title');
+    expect(InstructionKey.tapLettersIntro.id, 'tap_letters_intro');
+    expect(InstructionKey.tapPicturesTitle.id, 'tap_pictures_title');
+    expect(InstructionKey.tapPicturesIntro.id, 'tap_pictures_intro');
+    expect(InstructionKey.tapMoreTitle.id, 'tap_more_title');
+    expect(InstructionKey.tapMoreIntro.id, 'tap_more_intro');
+    expect(InstructionKey.tapCountTitle.id, 'tap_count_title');
+    expect(InstructionKey.tapCountIntro.id, 'tap_count_intro');
+    expect(InstructionKey.tapNumberTitle.id, 'tap_number_title');
+    expect(InstructionKey.tapNumberIntro.id, 'tap_number_intro');
+    expect(InstructionKey.tapRoundStars.id, 'tap_round_stars');
+    expect(InstructionKey.tapAllDone.id, 'tap_all_done');
+  });
+
+  test('every tap game has a title and an introduction', () {
+    for (final game in TapGame.values) {
+      final (title, intro) = tapGameInstructions(game);
+      expect(title.id, endsWith('_title'), reason: game.name);
+      expect(intro.id, endsWith('_intro'), reason: game.name);
+    }
+  });
+
+  test('the end-of-round stars line praises effort, not right answers', () {
+    // Stars are given for finishing a round, so the wording must not
+    // suggest the answers were right (no feedback during scored trials).
+    final text =
+        instructionText(LanguageCode.en, InstructionKey.tapRoundStars).toLowerCase();
+    expect(text, isNot(contains('correct')));
+    expect(text, isNot(contains('right')));
   });
 
   test('instruction audio clip IDs combine "ins", the language and the ID', () {

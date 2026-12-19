@@ -2,6 +2,7 @@ import '../models/app_enums.dart';
 import 'game_instructions.dart';
 import 'game_item.dart';
 import 'item_banks.dart';
+import 'tap_banks.dart';
 
 /// The list of every audio clip the games can ask `PromptAudio` to play,
 /// ready for generating synthetic-voice files (approved audio option B).
@@ -14,7 +15,14 @@ import 'item_banks.dart';
 /// The manifest is built from the item banks and the instruction table, so
 /// it cannot drift from the game content. Malay and Mandarin clips are
 /// DRAFT until their wording has been checked by a native speaker.
-enum AudioClipKind { itemPrompt, instruction }
+enum AudioClipKind {
+  itemPrompt,
+
+  /// A tap-target game prompt. Trials with identical wording share one
+  /// clip (TapItem.promptClipId), so it is listed once.
+  tapPrompt,
+  instruction,
+}
 
 class AudioClip {
   const AudioClip({
@@ -45,8 +53,10 @@ class AudioClip {
 const String audioFileExtension = 'mp3';
 
 /// Builds the manifest: item prompts (practice and scored, bank by bank),
-/// then the instructions for each language.
+/// tap-target prompts (each shared clip once), then the instructions for
+/// each language.
 List<AudioClip> buildAudioManifest() {
+  final tapClips = <String>{};
   return [
     for (final bank in allItemBanks)
       for (final item in [...bank.practiceItems, ...bank.scoredItems])
@@ -57,6 +67,16 @@ List<AudioClip> buildAudioManifest() {
           text: item.prompt,
           reviewStatus: bank.reviewStatus,
         ),
+    for (final bank in allTapRoundBanks)
+      for (final item in [...bank.practiceItems, ...bank.scoredItems])
+        if (tapClips.add(item.promptClipId))
+          _clip(
+            id: item.promptClipId,
+            language: bank.language,
+            kind: AudioClipKind.tapPrompt,
+            text: item.prompt,
+            reviewStatus: bank.reviewStatus,
+          ),
     for (final language in LanguageCode.values)
       for (final key in InstructionKey.values)
         _clip(
