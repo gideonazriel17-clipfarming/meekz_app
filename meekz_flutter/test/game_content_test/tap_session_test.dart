@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meekz/game_content/session_scheduler.dart';
-import 'package:meekz/game_content/tap_errors.dart';
 import 'package:meekz/game_content/tap_session.dart';
 import 'package:meekz/game_content/tap_target_items.dart';
 import 'package:meekz/models/app_enums.dart';

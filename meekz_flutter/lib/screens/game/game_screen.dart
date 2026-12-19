@@ -8,9 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../classification/risk_classification_service.dart';
 import '../../game_content/game_instructions.dart';
 import '../../game_content/go_no_go.dart';
-import '../../game_content/item_banks.dart';
-import '../../game_content/question_session.dart';
-import '../../game_content/session_scheduler.dart';
+import '../../game_content/tap_session.dart';
 import '../../models/app_enums.dart';
 import '../../services/app_providers.dart';
 import '../../services/game_result_service.dart';
@@ -20,14 +18,18 @@ import '../../services/screening_session_service.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 import 'go_no_go_game.dart';
-import 'question_round.dart';
+import 'tap_game_session.dart';
 
 // ─── Game Screen ─────────────────────────────────────────────────────────────
 //
 // Loads the screening session to find its language, then runs:
-// - literacy / numeracy: a QuestionRound built from the language's item bank
-//   by the SessionScheduler (2 practice items, 10 scored items, 3 repeats,
-//   options shuffled every time);
+// - literacy / numeracy: the tap-target games (TapGameSession). Literacy is
+//   Sound Catcher (letters, then pictures); numeracy is Which has more?,
+//   Count and tap, and Find the number. Every round is scheduled by the
+//   SessionScheduler (practice first, tile order shuffled every time,
+//   3 repeats per domain at least 4 trials later). QuestionRound (the
+//   earlier multiple-choice round) is kept in the code but not used;
+//
 // - attention-related task behaviour: the go/no-go game.
 // Prompts and instructions are played through PromptAudio (a no-op player
 // until an audio package is approved). The result is saved through
@@ -53,7 +55,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   final Random _random = Random();
 
   LanguageCode? _language;
-  List<ScheduledItem>? _schedule; // literacy and numeracy
+  TapSessionPlan? _tapPlan; // literacy and numeracy
   List<GoNoGoTrial>? _trials; // attention-related task behaviour
   bool _loadFailed = false;
 
@@ -87,10 +89,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         if (_domain == ScreeningDomain.attention) {
           _trials = buildGoNoGoTrials(_random);
         } else {
-          _schedule = SessionScheduler.build(
-            itemBankFor(session.language, _domain),
-            _random,
-          );
+          _tapPlan = TapSessionPlan.build(session.language, _domain, _random);
         }
       });
     } catch (_) {
@@ -102,9 +101,10 @@ class _GameScreenState extends ConsumerState<GameScreen> {
 
   // ── Saving ─────────────────────────────────────────────────────────────
 
-  void _onQuestionsFinished(QuestionSessionResult r) {
+  void _onTapGamesFinished(TapSessionResult result) {
+    final r = result.scores;
     _startSave(() => _save(
-          gameType: _domain.value,
+          gameType: _tapPlan!.gameType,
           totalQuestions: r.totalQuestions,
           correctAnswers: r.correctAnswers,
           incorrectAnswers: r.incorrectAnswers,
@@ -115,6 +115,9 @@ class _GameScreenState extends ConsumerState<GameScreen> {
           randomResponseFlag: r.randomResponseFlag,
           completionRate: r.completionRate,
           consistencyScore: r.consistencyScore,
+          // Error types, response times and per-trial detail for the
+          // report. Unscored: the classifier reads only the fields above.
+          extraFields: result.extraFields(),
         ));
   }
 
@@ -180,6 +183,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     required double completionRate,
     required double? consistencyScore,
     double? balancedAccuracy,
+    Map<String, Object?>? extraFields,
   }) async {
     final uid = ref.read(authStateProvider).valueOrNull?.uid;
     if (uid == null) {
@@ -204,6 +208,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       completionRate: completionRate,
       consistencyScore: consistencyScore,
       balancedAccuracy: balancedAccuracy,
+      extraFields: extraFields,
     );
 
     // Update session
@@ -235,12 +240,6 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         ScreeningDomain.attention => MeekzColors.attention,
       };
 
-  Color get _domainBg => switch (_domain) {
-        ScreeningDomain.literacy => MeekzColors.literacyBg,
-        ScreeningDomain.numeracy => MeekzColors.numeracyBg,
-        ScreeningDomain.attention => MeekzColors.attentionBg,
-      };
-
   String get _domainEmoji => switch (_domain) {
         ScreeningDomain.literacy => '📚',
         ScreeningDomain.numeracy => '🔢',
@@ -254,11 +253,10 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       };
 
   String get _activitySize {
-    final schedule = _schedule;
-    if (schedule != null) {
-      final practice =
-          schedule.where((s) => s.kind == SlotKind.practice).length;
-      return '$practice practice + ${schedule.length - practice} questions';
+    final plan = _tapPlan;
+    if (plan != null) {
+      return '${plan.rounds.length} short rounds · ${plan.practiceCount} '
+          'practice + ${plan.scoredSlotCount} turns';
     }
     return '${GoNoGoDesign.practice.length} practice + '
         '${GoNoGoDesign.scoredTrials} pictures · about 1 minute';
@@ -306,7 +304,6 @@ class _GameScreenState extends ConsumerState<GameScreen> {
 
     final audio = ref.read(promptAudioProvider);
     final trials = _trials;
-    final schedule = _schedule;
 
     return Scaffold(
       backgroundColor: MeekzColors.surface,
@@ -337,18 +334,16 @@ class _GameScreenState extends ConsumerState<GameScreen> {
                 onInstructionShown: (key) =>
                     audio.play(instructionClipId(language, key)),
               )
-            : QuestionRound(
-                schedule: schedule!,
-                language: language,
-                text: const QuestionRoundText(
+            : TapGameSession(
+                plan: _tapPlan!,
+                text: const TapGameText(
                   startButton: 'Start',
-                  skipButton: 'Skip this question',
+                  nextButton: 'Next',
+                  skipButton: 'Skip',
                   practiceLabel: 'Practice',
                 ),
                 audio: audio,
-                accent: _domainAccent,
-                accentBackground: _domainBg,
-                onFinished: _onQuestionsFinished,
+                onFinished: _onTapGamesFinished,
               ),
       ),
     );
@@ -457,12 +452,12 @@ class _InstructionScreen extends StatelessWidget {
   final VoidCallback onBack;
 
   // Adult-facing. Spoken audio is not added yet, so the adult reads each
-  // question aloud exactly as written.
+  // prompt aloud exactly as written.
   String get _instructions => switch (domain) {
         ScreeningDomain.literacy =>
-          'Your child will answer short questions about letters, sounds and words by tapping an answer. There are 2 practice questions first. Read each question aloud exactly as written, but do not point to or hint at the answer.',
+          'Your child will play Sound Catcher: two short rounds where they hear a sound or a word and tap the matching letter or picture. Each round starts with a practice turn. Read each prompt in the speech bubble aloud exactly as written. When a word appears on a card, do not read the card: your child reads it. Do not point to or hint at the answer.',
         ScreeningDomain.numeracy =>
-          'Your child will answer short questions about numbers, counting and comparing by tapping an answer. There are 2 practice questions first. Read each question aloud exactly as written, but do not point to or hint at the answer.',
+          'Your child will play three short number games: tapping the side that has more, tapping a number of objects and then the tick, and finding a number. Each round starts with a practice turn. Read each prompt in the speech bubble aloud exactly as written. Do not point, count along or hint at the answer.',
         ScreeningDomain.attention =>
           'Your child will see a star, a moon or a cloud, one at a time. They tap the star only, as quickly as they can, and do not tap the moon or the cloud. There are 3 practice pictures first. Please do not help during the game.',
       };
