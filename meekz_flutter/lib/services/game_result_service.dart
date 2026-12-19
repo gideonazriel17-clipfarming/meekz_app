@@ -32,6 +32,7 @@ class GameResultService {
     double? completionRate,
     double? consistencyScore,
     double? balancedAccuracy,
+    Map<String, Object?>? extraFields,
   }) async {
     _validateMetrics(
       totalQuestions: totalQuestions,
@@ -65,6 +66,7 @@ class GameResultService {
         completionRate: completionRate,
         consistencyScore: consistencyScore,
         balancedAccuracy: balancedAccuracy,
+        extraFields: extraFields,
       ),
       'createdAt': FieldValue.serverTimestamp(),
     });
@@ -79,6 +81,11 @@ class GameResultService {
   /// what the rule-based classifier scores. [balancedAccuracy] (go/no-go
   /// only) is stored as its own field for description; it earns no points
   /// (user decision, 17 Dec 2026). It is omitted when null.
+  ///
+  /// [extraFields] (tap-target games) adds detail for the report, such as
+  /// error types and response times. It is unscored: the classifier reads
+  /// only the fields above. An extra field may never replace one of them
+  /// ([ArgumentError]).
   static Map<String, Object?> buildGameResultDocument({
     required String resultId,
     required String userId,
@@ -98,9 +105,10 @@ class GameResultService {
     double? completionRate,
     double? consistencyScore,
     double? balancedAccuracy,
+    Map<String, Object?>? extraFields,
   }) {
     final accuracy = correctAnswers / totalQuestions;
-    return {
+    final document = <String, Object?>{
       'resultId': resultId,
       'sessionId': sessionId,
       'childId': childId,
@@ -123,6 +131,14 @@ class GameResultService {
         'balancedAccuracy':
             double.parse(balancedAccuracy.toStringAsFixed(4)),
     };
+    for (final entry in (extraFields ?? const <String, Object?>{}).entries) {
+      if (document.containsKey(entry.key) || entry.key == 'createdAt') {
+        throw ArgumentError.value(
+            entry.key, 'extraFields', 'must not replace an existing field');
+      }
+      document[entry.key] = entry.value;
+    }
+    return document;
   }
 
   Future<List<GameResult>> getResultsForSession({
