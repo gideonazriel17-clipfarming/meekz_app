@@ -21,10 +21,15 @@ All work is on the `develop` branch (pushed to GitHub as a backup; `main` untouc
 | 92f9a01, 8ade39b, 622dcfb, 805de10 | `lib/game_content/`: item banks (ms, zh marked DRAFT), option shuffling, repeated-pair scheduler (explicit pair IDs), provisional thresholds, question-item random flag, go/no-go logic. **Not wired into `game_screen.dart`.** |
 | 890d394 | Docs: this file, README deployment section, `.env.example` notes |
 | c2fce43 | Android build: Gradle 8.14 → 9.5.0, AGP 8.11.1 → 9.3.1, Kotlin plugin 2.2.20 → 2.4.20 (matching Flutter 3.50.2's own template); `kotlinOptions` → `kotlin { compilerOptions }`; `gradle.properties` keeps `android.newDsl=false` and `android.builtInKotlin=false` |
+| 5e99dd3 | **`cloud_functions` removed early** (19 Dec), before the end-to-end test, because its exact pin broke app start-up (see "Start-up fix" below) |
+
+**Deployed (18–19 Dec, with the user's approval):** Firestore rules (`firebase deploy --only firestore:rules --project fyp1-80266`, exit 0) and the Worker `meekz-explanation` at `https://meekz-explanation.gideonazriel17.workers.dev` (`npx wrangler deploy`, exit 0; secret `OPENROUTER_API_KEY` set by the user, only its name was ever listed). Live safety check: POST with no token, a made-up token, or an unsigned token-shaped fake → 401; GET → 405.
+
+**Start-up fix (19 Dec, commit 5e99dd3).** On a Samsung Galaxy A26 (Android 16) the app stayed on the Flutter splash: `Firebase.initializeApp` threw `PlatformException(channel-error, Unable to establish connection on channel)`. Diagnosis (not Gradle/AGP): `firebase_core` and `google-services` worked natively (`FirebaseInitProvider: FirebaseApp initialization successful`), and the registrant and plugin classes were all in the APK. The cause was a broken package pair: the exact pin `cloud_functions: 5.3.4` (added in d01928d, 13 Dec) made pub downgrade to `firebase_core` 3.15.0 with `firebase_core_platform_interface` 5.4.2. The Dart side calls `dev.flutter.pigeon.FirebaseCoreHostApi.initializeCore`, but the Android code in `firebase_core` 3.15.0 listens on `dev.flutter.pigeon.firebase_core_platform_interface.FirebaseCoreHostApi.initializeCore`, so nothing answered. Nothing imported `cloud_functions` any more, so it was removed early (instead of after the end-to-end test, as first planned), and pub went back to the set used before 13 Dec, inside the existing pubspec ranges: `firebase_core` 3.15.2, `firebase_core_platform_interface` 6.0.3, `cloud_firestore` 5.6.12, `firebase_auth` 5.7.0. After the change: `flutter test` 190 passed, `flutter analyze` 11 infos (unchanged), Node tests 106 passed and 12 skipped. On the A26 (debug APK with the Worker URL, wireless debugging, cold start) the app now reaches the Sign In screen, with no channel error in logcat. **The feature branches (`feature/go-no-go-screen`, `feature/game-wiring`, `feature/audio-prep`) were built on the old lock file and still have the broken set until `develop` is merged into each.**
 
 **Verified by running:** Node tests 106 pass (12 rules tests skip without an emulator); the 12 rules tests pass in the Firestore emulator (and the old rule fails exactly the new `'ai'` test); `flutter test` and `flutter analyze` (see the overnight log for counts); `wrangler deploy --dry-run` bundles (32 KiB, no secrets); local CPU estimate about 1 ms per request.
 
-**Not verified:** real Google tokens, real Firestore over REST, real OpenRouter, Cloudflare's own CPU figure, the deployed rules, and any run of the app on a device.
+**Not verified:** real Google tokens, real Firestore over REST, real OpenRouter, Cloudflare's own CPU figure, the deployed rules in use, and a full screening session on a device.
 
 **Android build: fixed (17 Dec, commit c2fce43).** Flutter 3.50.2 requires Gradle 9.3.1+ and AGP 9.x; the project was on Gradle 8.14 and AGP 8.11.1, so the build failed. With the user's approval the project now uses Gradle 9.5.0, AGP 9.3.1 and Kotlin plugin 2.4.20, and both `flutter build apk --debug` and `flutter build apk --release` succeed (run with `GRADLE_USER_HOME=D:\GradleCache`; release APK 52.2 MB, 17 Dec). The release build is still signed with the **debug key** (see `android/app/build.gradle.kts`), so it is fine for testing on phones but not for the Play Store. The build prints a warning that the app and `shared_preferences_android` still apply the Kotlin Gradle Plugin; future Flutter versions will require "built-in Kotlin" (later task; a plugin upgrade needs the user's permission). (An earlier "stuck" build was a slow 224 MB Gradle download into `D:\GradleCache` that got cut off; the zip was replaced with the verified copy from `%USERPROFILE%\.gradle`.)
 
@@ -58,7 +63,7 @@ All work is on the `develop` branch (pushed to GitHub as a backup; `main` untouc
 - Local path: `D:\studies related\Meekz\meekz_app\meekz_flutter`.
 - Firebase project `fyp1-80266` (`.firebaserc` default). Android app `com.meekz.app` (a second, unused registration `com.example.meekz_flutter_app` exists). Firebase options exist for **Android only**, so the app does not run on Chrome or Windows desktop.
 - Firestore is in **asia-southeast1**. Collections: `users`, `children`, `screeningSessions`, `gameResults`, `riskClassifications`, `resultSummaries`. Security rules are owner-only, `allow delete: if false` everywhere.
-- Flutter stack: Riverpod, go_router, firebase_core 3.15.0, cloud_firestore 5.6.10, firebase_auth 5.6.1, cloud_functions 5.3.4 (an older FlutterFire generation; do not upgrade without asking).
+- Flutter stack: Riverpod, go_router, firebase_core 3.15.2, cloud_firestore 5.6.12, firebase_auth 5.7.0 (an older FlutterFire generation; do not upgrade without asking). `cloud_functions` was removed on 19 Dec (commit 5e99dd3); never pin a FlutterFire package to an exact version, because pub then downgrades the others to whatever fits, which produced a broken `firebase_core` pair.
 - Functions: Node 24 (`engines`), firebase-admin 13.10.0, firebase-functions 7.4.0. Tests use Node's built-in runner.
 - Branches: `main` is the last known-good state (commit `b3c2049` at the time of writing). The plan is to do new work on a `develop` branch and merge to `main` at stable milestones. Check whether `develop` exists yet.
 - Git hygiene: these local changes are **deliberately uncommitted; leave them out of commits** unless the user decides otherwise: `analysis_options.yaml` (an analyzer exclude list of unknown origin) and generated `linux/`, `macos/`, `windows/` plugin files. Stage specific files, never `git add .`. Windows line-ending warnings are harmless.
@@ -133,11 +138,13 @@ Verified by the user: `node --test "test/functions_test/*.test.js"` passes 57; `
 
 Order agreed with the user: rules first (so a real test does not silently fall back to templates), then the Worker.
 
-1. **Rules deploy (needs the user's approval):** the user runs `firebase login` in their own Command Prompt, then `firebase deploy --only firestore:rules --project fyp1-80266`.
-2. **Android build:** done (c2fce43, see section 0). Next: `flutter run` on a phone or emulator.
-3. **Worker deploy (needs the user's approval):** free Cloudflare account; in `explanation_worker`: `npm ci`, `npx wrangler login`, `npx wrangler secret put OPENROUTER_API_KEY` (the user types the key at the hidden prompt), `npx wrangler deploy`. Then run the app with `--dart-define=MEEKZ_EXPLANATION_URL=<the printed https address>`.
+1. **Rules deploy:** done 18 Dec (see section 0).
+2. **Android build:** done (c2fce43). Start-up crash on the phone fixed in 5e99dd3 (see section 0).
+3. **Worker deploy:** done 18 Dec (see section 0). Original steps: free Cloudflare account; in `explanation_worker`: `npm ci`, `npx wrangler login`, `npx wrangler secret put OPENROUTER_API_KEY` (the user types the key at the hidden prompt), `npx wrangler deploy`. Then run the app with `--dart-define=MEEKZ_EXPLANATION_URL=<the printed https address>`.
 4. End-to-end test with a **brand-new** screening session; `npx wrangler tail` for `ai_attempt_finished`; Cloudflare dashboard CPU time (free limit 10 ms; if it does not fit, consider Supabase Edge Functions).
-5. Last, as its own commit: remove the unused `cloud_functions` package, only after the Worker works end to end on a real device.
+5. ~~Remove `cloud_functions`~~: done early in 5e99dd3, because its pin broke start-up.
+5a. Bring 5e99dd3 into the feature branches: merge `develop` into `feature/go-no-go-screen`, then `feature/game-wiring`, then `feature/audio-prep`, re-running the tests on each. Do not merge them into `develop` without the user's decision.
+5b. Test the **release** APK by installing it and tapping the home-screen icon (not an adb launch): Flutter 3.50 logs that launch intents "not sent by this app" are ignored in release builds.
 6. Then wire `lib/game_content/` into the game screen (with audio, after the user approves an audio package). **Before proposing any audio package, check that it works with `android.newDsl=false` and `android.builtInKotlin=false` (the settings in `android/gradle.properties` that AGP 9 needs for the current plugins), and tell the user what was checked.**
 
 ## 7. Immediate next task: deploy the function (SUPERSEDED by 7b)
@@ -199,7 +206,7 @@ Proposed design (full spec: "Meekz Game Content Specification (Draft v0.1)", a C
 
 - Classification observations (nothing changed; discuss with the user and supervisors): the random-response flag adds points twice and triggers very easily; the "accuracy below 40%" override is redundant because that already scores 3 points; thresholds are provisional and not clinically calibrated.
 - 8 moderate npm vulnerabilities remain in deployed dependencies; fixing them needs a major `firebase-admin` upgrade (deferred).
-- FlutterFire packages are one generation behind; upgrading is a separate, deliberate task.
+- FlutterFire packages are one generation behind; upgrading is a separate, deliberate task. (The 19 Dec fix stayed inside the existing 3.x/5.x ranges.)
 - Two Android apps are registered in Firebase; the extra one is unused.
 
 ## 11. Commands the user runs often (Windows cmd, from `meekz_flutter`)
