@@ -14,6 +14,7 @@ class ChildProfile {
     this.gender,
     this.schoolYear,
     this.deletedAt,
+    this.deletionPending = false,
   });
 
   final String childId;
@@ -25,6 +26,10 @@ class ChildProfile {
   final LanguageCode preferredLanguage;
   final bool isDeleted;
   final DateTime? deletedAt;
+
+  /// Permanent deletion started but did not finish (for example, the app
+  /// closed). The Recycle Bin finishes it; the profile cannot be restored.
+  final bool deletionPending;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -43,6 +48,7 @@ class ChildProfile {
       ),
       isDeleted: data['isDeleted'] as bool? ?? false,
       deletedAt: dateTimeFromFirestore(data['deletedAt']),
+      deletionPending: data['deletionPending'] == true,
       createdAt: dateTimeFromFirestore(data['createdAt']),
       updatedAt: dateTimeFromFirestore(data['updatedAt']),
     );
