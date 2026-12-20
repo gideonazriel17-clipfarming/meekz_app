@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/adult_user_profile.dart';
 import '../models/app_enums.dart';
@@ -33,29 +32,16 @@ class UserService {
     });
   }
 
+  /// The adult's profile. Throws [MissingUserProfileException] if there is
+  /// none (for example, sign-up was interrupted): the app then shows the
+  /// consent screen. Consent is never recorded automatically (user
+  /// decision, 21 Dec 2026).
   Future<AdultUserProfile> getUserProfile(String userId) async {
     final snapshot = await _users.doc(userId).get();
     final data = snapshot.data();
 
     if (data == null) {
-      try {
-        final authUser = FirebaseAuth.instance.currentUser;
-        if (authUser != null && authUser.uid == userId) {
-          await createUserProfile(
-            userId: userId,
-            name: authUser.displayName?.isNotEmpty == true
-                ? authUser.displayName!
-                : 'User',
-            email: authUser.email ?? '',
-            role: AdultRole.parent,
-            consentAccepted: true,
-          );
-          final newSnapshot = await _users.doc(userId).get();
-          return AdultUserProfile.fromFirestore(newSnapshot.data()!);
-        }
-      } catch (_) {}
-
-      throw const MeekzException('Adult user profile was not found.');
+      throw const MissingUserProfileException();
     }
 
     return AdultUserProfile.fromFirestore(data);
@@ -90,4 +76,11 @@ class UserService {
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
+}
+
+/// The signed-in adult has no profile yet, so consent has not been given.
+class MissingUserProfileException extends MeekzException {
+  const MissingUserProfileException()
+      : super('Please finish setting up your account and review the '
+            'consent statement.');
 }
