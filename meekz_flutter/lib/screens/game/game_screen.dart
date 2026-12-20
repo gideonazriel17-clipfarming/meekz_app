@@ -5,16 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../classification/risk_classification_service.dart';
 import '../../game_content/game_instructions.dart';
 import '../../game_content/go_no_go.dart';
 import '../../game_content/tap_session.dart';
 import '../../models/app_enums.dart';
 import '../../services/app_providers.dart';
-import '../../services/game_result_service.dart';
+import '../../services/friendly_error.dart';
 import '../../services/meekz_exception.dart';
 import '../../services/prompt_audio.dart';
-import '../../services/screening_session_service.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 import 'go_no_go_game.dart';
@@ -33,7 +31,9 @@ import 'tap_game_session.dart';
 // - attention-related task behaviour: the go/no-go game.
 // Prompts and instructions are played through PromptAudio (a no-op player
 // until an audio package is approved). The result is saved through
-// GameResultService, then the rule-based classification is regenerated.
+// GameResultService, then SessionProgressService marks the activity done
+// and, after the third activity, makes the session's one rule-based
+// classification. An activity already done cannot be opened again.
 class GameScreen extends ConsumerStatefulWidget {
   const GameScreen({
     super.key,
@@ -57,12 +57,16 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   LanguageCode? _language;
   TapSessionPlan? _tapPlan; // literacy and numeracy
   List<GoNoGoTrial>? _trials; // attention-related task behaviour
-  bool _loadFailed = false;
+  String? _loadProblem;
 
   bool _hasStarted = false;
   bool _submitting = false;
   bool _saveFailed = false;
   Future<void> Function()? _pendingSave;
+
+  // Set once the game result is stored, so Try again only repeats the
+  // steps after it and never stores the same result twice.
+  bool _resultSaved = false;
 
   @override
   void initState() {
@@ -73,14 +77,18 @@ class _GameScreenState extends ConsumerState<GameScreen> {
 
   Future<void> _loadSession() async {
     try {
-      final uid = ref.read(authStateProvider).valueOrNull?.uid;
+      final uid = ref.read(currentUidProvider);
       if (uid == null) {
-        throw const MeekzException('Not signed in');
+        throw const MeekzException(ErrorText.noAccess);
       }
-      final session = await ScreeningSessionService().getSession(
-        userId: uid,
-        sessionId: widget.sessionId,
-      );
+      // Refuses an activity that is already done, or a screening that is
+      // finished or discarded.
+      final session =
+          await ref.read(sessionProgressServiceProvider).checkCanPlay(
+                userId: uid,
+                sessionId: widget.sessionId,
+                domain: _domain,
+              );
       if (!mounted) {
         return;
       }
@@ -92,9 +100,13 @@ class _GameScreenState extends ConsumerState<GameScreen> {
           _tapPlan = TapSessionPlan.build(session.language, _domain, _random);
         }
       });
+    } on MeekzException catch (e) {
+      if (mounted) {
+        setState(() => _loadProblem = friendlyErrorMessage(e));
+      }
     } catch (_) {
       if (mounted) {
-        setState(() => _loadFailed = true);
+        setState(() => _loadProblem = GameText.loadFailed);
       }
     }
   }
@@ -185,50 +197,40 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     double? balancedAccuracy,
     Map<String, Object?>? extraFields,
   }) async {
-    final uid = ref.read(authStateProvider).valueOrNull?.uid;
+    final uid = ref.read(currentUidProvider);
     if (uid == null) {
-      throw const MeekzException('Not signed in');
+      throw const MeekzException(ErrorText.noAccess);
     }
 
-    await GameResultService().saveGameResult(
+    if (!_resultSaved) {
+      await ref.read(gameResultServiceProvider).saveGameResult(
+          userId: uid,
+          sessionId: widget.sessionId,
+          childId: widget.childId,
+          domain: _domain,
+          gameType: gameType,
+          totalQuestions: totalQuestions,
+          correctAnswers: correctAnswers,
+          incorrectAnswers: incorrectAnswers,
+          averageResponseTimeMs: averageResponseTimeMs,
+          missedPrompts: missedPrompts,
+          inactivityCount: inactivityCount,
+          repeatedErrors: repeatedErrors,
+          randomResponseFlag: randomResponseFlag,
+          completed: true,
+          completionRate: completionRate,
+          consistencyScore: consistencyScore,
+          balancedAccuracy: balancedAccuracy,
+          extraFields: extraFields,
+      );
+      _resultSaved = true;
+    }
+
+    // Marks the activity done; after the third, makes the classification.
+    await ref.read(sessionProgressServiceProvider).recordDomainFinished(
       userId: uid,
       sessionId: widget.sessionId,
-      childId: widget.childId,
       domain: _domain,
-      gameType: gameType,
-      totalQuestions: totalQuestions,
-      correctAnswers: correctAnswers,
-      incorrectAnswers: incorrectAnswers,
-      averageResponseTimeMs: averageResponseTimeMs,
-      missedPrompts: missedPrompts,
-      inactivityCount: inactivityCount,
-      repeatedErrors: repeatedErrors,
-      randomResponseFlag: randomResponseFlag,
-      completed: true,
-      completionRate: completionRate,
-      consistencyScore: consistencyScore,
-      balancedAccuracy: balancedAccuracy,
-      extraFields: extraFields,
-    );
-
-    // Update session
-    final sessionService = ScreeningSessionService();
-    final existingSession = await sessionService.getSession(
-      userId: uid,
-      sessionId: widget.sessionId,
-    );
-    final updatedDomains =
-        {...existingSession.domainsCompleted, _domain}.toList();
-    await sessionService.updateDomainsCompleted(
-      userId: uid,
-      sessionId: widget.sessionId,
-      domainsCompleted: updatedDomains,
-    );
-
-    // Generate risk classification
-    await RiskClassificationService().generateClassification(
-      userId: uid,
-      sessionId: widget.sessionId,
     );
   }
 
@@ -278,10 +280,10 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       );
     }
 
-    if (_loadFailed) {
+    final loadProblem = _loadProblem;
+    if (loadProblem != null) {
       return _ProblemScreen(
-        message: 'This activity could not be loaded. Please go back and '
-            'try again.',
+        message: loadProblem,
         onBack: () => context.pop(),
       );
     }
@@ -558,4 +560,10 @@ class _InstructionScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Text added for app completion (gathered here for localisation later).
+abstract final class GameText {
+  static const loadFailed =
+      'This activity could not be loaded. Please go back and try again.';
 }

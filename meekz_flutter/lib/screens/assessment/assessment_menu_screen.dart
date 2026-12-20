@@ -6,9 +6,9 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../models/app_enums.dart';
 import '../../models/risk_classification.dart';
 import '../../models/screening_session.dart';
-import '../../classification/risk_classification_service.dart';
-import '../../services/screening_session_service.dart';
 import '../../services/app_providers.dart';
+import '../../services/friendly_error.dart';
+import '../../services/meekz_exception.dart';
 import '../../services/app_router.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
@@ -46,17 +46,20 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
       _error = null;
     });
     try {
-      final uid = ref.read(authStateProvider).valueOrNull?.uid;
-      if (uid == null) throw Exception('Not signed in');
+      final uid = ref.read(currentUidProvider);
+      if (uid == null) throw const MeekzException(AssessmentText.signedOut);
 
-      final session = await ScreeningSessionService().getSession(
+      // Also repairs a save that was interrupted after the game result was
+      // stored, so that activity shows as done.
+      final session = await ref.read(sessionProgressServiceProvider).loadSession(
         userId: uid,
         sessionId: widget.sessionId,
       );
       RiskClassification? classification;
       try {
-        classification =
-            await RiskClassificationService().getClassificationForSession(
+        classification = await ref
+            .read(riskClassificationServiceProvider)
+            .getClassificationForSession(
           userId: uid,
           sessionId: widget.sessionId,
         );
@@ -69,19 +72,19 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
         _classification = classification;
       });
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = friendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _completeSession() async {
-    final uid = ref.read(authStateProvider).valueOrNull?.uid;
+    final uid = ref.read(currentUidProvider);
     if (uid == null) return;
 
     setState(() => _loading = true);
     try {
-      await ScreeningSessionService().completeSession(
+      await ref.read(screeningSessionServiceProvider).completeSession(
         userId: uid,
         sessionId: widget.sessionId,
       );
@@ -95,7 +98,7 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e.toString()),
+          content: Text(friendlyErrorMessage(e)),
           backgroundColor: MeekzColors.danger,
         ));
       }
@@ -162,7 +165,6 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
                 isDone: isDone,
                 classification: _classification,
                 onStart: () => _startGame(domain),
-                onRedo: () => _startGame(domain),
               ),
             );
           }),
@@ -233,9 +235,10 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
     );
 
     if (confirm == true) {
-      final uid = ref.read(authStateProvider).valueOrNull?.uid;
+      final uid = ref.read(currentUidProvider);
       if (uid != null) {
-        await ScreeningSessionService()
+        await ref
+            .read(screeningSessionServiceProvider)
             .markSessionInvalid(userId: uid, sessionId: widget.sessionId);
       }
       if (mounted) context.go(MeekzRoutes.dashboard);
@@ -326,14 +329,12 @@ class _DomainCard extends StatelessWidget {
     required this.domain,
     required this.isDone,
     required this.onStart,
-    required this.onRedo,
     this.classification,
   });
 
   final ScreeningDomain domain;
   final bool isDone;
   final VoidCallback onStart;
-  final VoidCallback onRedo;
   final RiskClassification? classification;
 
   String get _domainEmoji => switch (domain) {
@@ -433,30 +434,57 @@ class _DomainCard extends StatelessWidget {
 
           const SizedBox(width: 10),
 
-          // CTA button — uses domain accent when not done
-          ElevatedButton(
-            onPressed: isDone ? onRedo : onStart,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: isDone ? _accentBg : _accentColor,
-              foregroundColor: isDone ? _accentColor : Colors.white,
-              minimumSize: const Size(0, 38),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              shape: RoundedRectangleBorder(
+          // Each activity is played once per screening (user decision,
+          // 21 Dec 2026: Redo removed), so a finished one shows Done.
+          if (isDone)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: _accentBg,
                 borderRadius: BorderRadius.circular(MeekzRadius.md),
-                side: isDone
-                    ? BorderSide(color: _accentColor, width: 1.5)
-                    : BorderSide.none,
               ),
-              elevation: 0,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_rounded, size: 16, color: _accentColor),
+                  const SizedBox(width: 4),
+                  Text(
+                    AssessmentText.done,
+                    style: GoogleFonts.quicksand(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: _accentColor),
+                  ),
+                ],
+              ),
+            )
+          else
+            ElevatedButton(
+              onPressed: onStart,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _accentColor,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 38),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(MeekzRadius.md),
+                ),
+                elevation: 0,
+              ),
+              child: Text(
+                'Start',
+                style:
+                    GoogleFonts.quicksand(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
             ),
-            child: Text(
-              isDone ? 'Redo' : 'Start',
-              style:
-                  GoogleFonts.quicksand(fontSize: 14, fontWeight: FontWeight.w700),
-            ),
-          ),
         ],
       ),
     );
   }
+}
+
+/// Text added for app completion (gathered here for localisation later).
+abstract final class AssessmentText {
+  static const done = 'Done';
+  static const signedOut = 'Please sign in again.';
 }
