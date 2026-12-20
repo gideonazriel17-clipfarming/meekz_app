@@ -14,6 +14,7 @@ import '../../services/app_router.dart';
 import '../../widgets/child_deletion.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
+import '../auth/account_screen.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -75,6 +76,11 @@ class _DashboardContent extends ConsumerWidget {
         title: const Text('Meekz'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.account_circle_outlined),
+            tooltip: AccountText.title,
+            onPressed: () => context.push(MeekzRoutes.account),
+          ),
+          IconButton(
             icon: const Icon(Icons.logout_rounded),
             tooltip: 'Sign out',
             onPressed: () async {
@@ -112,6 +118,23 @@ class _DashboardContent extends ConsumerWidget {
                 role: profile.role,
               ),
             ),
+            // Withdrawn consent pauses new screenings (Phase 4).
+            if (profileAsync.valueOrNull?.consentAccepted == false) ...[
+              const SizedBox(height: 12),
+              MeekzCard(
+                color: MeekzColors.indicatorModerateBg,
+                onTap: () => context.push(MeekzRoutes.account),
+                child: const Row(
+                  children: [
+                    Icon(Icons.info_outline_rounded,
+                        color: MeekzColors.warning),
+                    SizedBox(width: 10),
+                    Expanded(child: Text(ConsentGateText.notice)),
+                    Icon(Icons.chevron_right_rounded),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
 
             // ── Children list ────────────────────────────────────────────

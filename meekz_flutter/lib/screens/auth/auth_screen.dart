@@ -7,8 +7,10 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../models/app_enums.dart';
 import '../../services/app_providers.dart';
 import '../../services/app_router.dart';
+import '../../services/friendly_error.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
+import 'privacy_screen.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
@@ -160,7 +162,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                     ? const _SignInForm(key: ValueKey('signin'))
                     : const _SignUpForm(key: ValueKey('signup')),
               ),
-              const SizedBox(height: 40),
+              const SizedBox(height: 16),
+              Center(
+                child: TextButton.icon(
+                  onPressed: () => context.push(MeekzRoutes.privacy),
+                  icon: const Icon(Icons.privacy_tip_outlined, size: 18),
+                  label: const Text(PrivacyText.link),
+                ),
+              ),
+              const SizedBox(height: 24),
             ],
           ),
         ),
@@ -246,7 +256,17 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
             validator: (v) =>
                 v == null || v.length < 6 ? 'Minimum 6 characters' : null,
           ),
-          const SizedBox(height: 20),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => _ForgotPasswordDialog(email: _emailCtrl.text),
+              ),
+              child: const Text(ForgotPasswordText.link),
+            ),
+          ),
+          const SizedBox(height: 8),
           if (_error != null) ...[
             _ErrorCard(_error!),
             const SizedBox(height: 14),
@@ -261,6 +281,111 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
       ),
     );
   }
+}
+
+/// Sends a link to choose a new password to the email typed.
+class _ForgotPasswordDialog extends ConsumerStatefulWidget {
+  const _ForgotPasswordDialog({required this.email});
+  final String email;
+
+  @override
+  ConsumerState<_ForgotPasswordDialog> createState() =>
+      _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
+  late final _email = TextEditingController(text: widget.email.trim());
+  bool _sending = false;
+  String? _message;
+  bool _sent = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final email = _email.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _message = ForgotPasswordText.emailNeeded);
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _message = null;
+    });
+    try {
+      await ref.read(authServiceProvider).sendPasswordReset(email);
+      if (mounted) {
+        setState(() {
+          _sent = true;
+          _message = ForgotPasswordText.sent(email);
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _message = friendlyErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text(ForgotPasswordText.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(ForgotPasswordText.hint),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _email,
+            enabled: !_sent,
+            keyboardType: TextInputType.emailAddress,
+            decoration:
+                const InputDecoration(labelText: ForgotPasswordText.email),
+          ),
+          if (_message != null) ...[
+            const SizedBox(height: 10),
+            Text(_message!,
+                style: TextStyle(
+                    color: _sent ? MeekzColors.success : MeekzColors.danger)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child:
+              Text(_sent ? ForgotPasswordText.done : ForgotPasswordText.cancel),
+        ),
+        if (!_sent)
+          TextButton(
+            onPressed: _sending ? null : _send,
+            child: const Text(ForgotPasswordText.send),
+          ),
+      ],
+    );
+  }
+}
+
+/// Text for "Forgot password?" (gathered here for localisation later).
+abstract final class ForgotPasswordText {
+  static const link = 'Forgot password?';
+  static const title = 'Reset your password';
+  static const hint = 'Enter the email address you signed up with. We will '
+      'email you a link to choose a new password.';
+  static const email = 'Email address';
+  static const emailNeeded = 'Please enter a valid email address.';
+  static const send = 'Send link';
+  static const cancel = 'Cancel';
+  static const done = 'Done';
+  // Firebase does not reveal whether an account exists, so neither do we.
+  static String sent(String email) => 'If an account exists for $email, a '
+      'link to reset the password has been sent. Please check the inbox '
+      'and the spam folder.';
 }
 
 // ─── Sign Up Form ─────────────────────────────────────────────────────────────

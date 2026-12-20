@@ -30,6 +30,15 @@ Future<void> startOrResumeScreening(
   }
   final sessions = ref.read(screeningSessionServiceProvider);
   try {
+    // Withdrawn consent blocks new screenings and resuming old ones.
+    final profile = await ref.read(userServiceProvider).getUserProfile(uid);
+    if (!profile.consentAccepted) {
+      if (context.mounted) await showConsentNeeded(context);
+      return;
+    }
+    if (!context.mounted) {
+      return;
+    }
     final open = await sessions.getOpenSessionForChild(
       userId: uid,
       childId: child.childId,
@@ -209,4 +218,41 @@ abstract final class StartScreeningText {
       'played in it will not be used in any report.';
   static const resume = 'Resume';
   static const discardAndNew = 'Discard and start new';
+}
+
+/// Explains that consent is needed, with a way to the Account screen.
+Future<void> showConsentNeeded(BuildContext context) async {
+  final review = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text(ConsentGateText.title),
+      content: const Text(ConsentGateText.message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text(ConsentGateText.close),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text(ConsentGateText.review),
+        ),
+      ],
+    ),
+  );
+  if (review == true && context.mounted) {
+    context.push(MeekzRoutes.account);
+  }
+}
+
+/// Text for withdrawn consent (gathered here for localisation later).
+abstract final class ConsentGateText {
+  static const title = 'Consent needed';
+  static const message = 'You have withdrawn consent, so new screenings '
+      'cannot be started or continued. Your saved results are still here. '
+      'To screen again, give consent on the Account screen.';
+  static const close = 'Close';
+  static const review = 'Go to Account';
+  static const notice = 'Consent withdrawn: new screenings are paused.';
+  static const blocked = 'Consent has been withdrawn, so this activity '
+      'cannot be played. You can give consent again on the Account screen.';
 }

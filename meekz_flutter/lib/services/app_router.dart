@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app_providers.dart';
 import 'friendly_error.dart';
 import '../screens/auth/consent_screen.dart';
+import '../screens/auth/privacy_screen.dart';
+import '../screens/auth/account_screen.dart';
 import '../screens/auth/auth_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/child/child_detail_screen.dart';
@@ -21,6 +23,8 @@ class MeekzRoutes {
   static const onboarding = '/onboarding';
   static const auth = '/auth';
   static const consent = '/consent';
+  static const account = '/account';
+  static const privacy = '/privacy';
   static const dashboard = '/dashboard';
   static const childNew = '/children/new';
   static const childEdit = '/children/:childId/edit';
@@ -44,8 +48,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isLoggedIn = user != null;
       final isOnAuth = state.matchedLocation == MeekzRoutes.auth;
       final isOnOnboarding = state.matchedLocation == MeekzRoutes.onboarding;
+      // Privacy and about can be read before signing up.
+      final isOnPrivacy = state.matchedLocation == MeekzRoutes.privacy;
 
-      if (!isLoggedIn && !isOnAuth && !isOnOnboarding) {
+      if (!isLoggedIn && !isOnAuth && !isOnOnboarding && !isOnPrivacy) {
         return MeekzRoutes.auth;
       }
 
@@ -67,6 +73,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: MeekzRoutes.consent,
         builder: (context, state) => const ConsentScreen(),
+      ),
+      GoRoute(
+        path: MeekzRoutes.account,
+        builder: (context, state) => const AccountScreen(),
+      ),
+      GoRoute(
+        path: MeekzRoutes.privacy,
+        builder: (context, state) => const PrivacyScreen(),
       ),
       GoRoute(
         path: MeekzRoutes.dashboard,
