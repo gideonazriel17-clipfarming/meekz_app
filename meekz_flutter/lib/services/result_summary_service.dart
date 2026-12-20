@@ -119,14 +119,27 @@ class ResultSummaryService {
     final snapshot = await _summaries
         .where('userId', isEqualTo: userId)
         .where('sessionId', isEqualTo: sessionId)
-        .limit(1)
         .get();
 
     if (snapshot.docs.isEmpty) {
       return null;
     }
 
-    return ResultSummary.fromFirestore(snapshot.docs.first.data());
+    // Newest first, so a regenerated summary replaces the older one on the
+    // report. Sorted here instead of orderBy, so no Firestore index is
+    // needed. A missing createdAt (write not yet confirmed) is newest.
+    final summaries = snapshot.docs
+        .map((doc) => ResultSummary.fromFirestore(doc.data()))
+        .toList()
+      ..sort((a, b) {
+        final x = a.createdAt;
+        final y = b.createdAt;
+        if (x == null || y == null) {
+          return x == y ? 0 : (x == null ? -1 : 1);
+        }
+        return y.compareTo(x);
+      });
+    return summaries.first;
   }
 
   Future<ResultSummary> regenerateTemplateSummary({

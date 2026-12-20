@@ -137,6 +137,7 @@ meekz/
 ├── test/
 │   ├── classification_test/   ← Unit tests for rule-based classification
 │   ├── game_content_test/     ← Unit tests for lib/game_content/ (item banks, scheduler, flags, go/no-go)
+│   ├── app_test/              ← Service and screen tests for lib/services/ and lib/screens/, with hand-written fakes (no test packages)
 │   └── functions_test/        ← Tests for Cloud Function behaviour
 └── .env.example               ← Lists required environment variables. No real values.
 ```
