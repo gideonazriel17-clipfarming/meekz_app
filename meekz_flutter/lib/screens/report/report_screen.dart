@@ -105,7 +105,11 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
         title: const Text('Screening Report'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go(MeekzRoutes.dashboard),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          // Back to where the adult came from (home or the child's screen).
+          onPressed: () => context.canPop()
+              ? context.pop()
+              : context.go(MeekzRoutes.dashboard),
         ),
       ),
       body: ListView(

@@ -128,7 +128,10 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => context.go(MeekzRoutes.dashboard),
+          // Back to where the adult came from (home or the child's screen).
+          onPressed: () => context.canPop()
+              ? context.pop()
+              : context.go(MeekzRoutes.dashboard),
         ),
         actions: [
           TextButton(

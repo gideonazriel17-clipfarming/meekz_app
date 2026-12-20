@@ -11,6 +11,7 @@ import '../services/friendly_error.dart';
 import 'meekz_theme.dart';
 
 /// Starts a screening for [child], or resumes the one already open.
+/// Completes when the adult comes back from the screening.
 ///
 /// - If a screening is unfinished, the adult chooses: resume it, or
 ///   discard it and start a new one (never two open at once).
@@ -43,7 +44,7 @@ Future<void> startOrResumeScreening(
         return;
       }
       if (choice == _OpenChoice.resume) {
-        openAssessment(context, open);
+        await openAssessment(context, open);
         return;
       }
     }
@@ -64,7 +65,7 @@ Future<void> startOrResumeScreening(
       consentConfirmed: true,
     );
     if (context.mounted) {
-      openAssessment(context, session);
+      await openAssessment(context, session);
     }
   } catch (e) {
     if (context.mounted) {
@@ -73,8 +74,9 @@ Future<void> startOrResumeScreening(
   }
 }
 
-void openAssessment(BuildContext context, ScreeningSession session) {
-  context.push(
+/// Opens the screening's activities; completes when the adult comes back.
+Future<void> openAssessment(BuildContext context, ScreeningSession session) {
+  return context.push(
     MeekzRoutes.assessment
         .replaceAll(':childId', session.childId)
         .replaceAll(':sessionId', session.sessionId),

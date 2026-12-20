@@ -7,7 +7,9 @@ import 'friendly_error.dart';
 import '../screens/auth/consent_screen.dart';
 import '../screens/auth/auth_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
+import '../screens/child/child_detail_screen.dart';
 import '../screens/child/child_profile_form_screen.dart';
+import '../screens/child/compare_screen.dart';
 import '../screens/assessment/assessment_menu_screen.dart';
 import '../screens/game/game_screen.dart';
 import '../screens/report/report_screen.dart';
@@ -22,6 +24,8 @@ class MeekzRoutes {
   static const dashboard = '/dashboard';
   static const childNew = '/children/new';
   static const childEdit = '/children/:childId/edit';
+  static const childDetail = '/children/:childId';
+  static const compare = '/children/:childId/compare';
   static const assessment = '/children/:childId/sessions/:sessionId/assessment';
   static const game = '/children/:childId/sessions/:sessionId/game/:domain';
   static const report = '/children/:childId/sessions/:sessionId/report';
@@ -71,6 +75,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: MeekzRoutes.childNew,
         builder: (context, state) => const ChildProfileFormScreen(),
+      ),
+      // After childNew, so /children/new is not read as a child id.
+      GoRoute(
+        path: MeekzRoutes.childDetail,
+        builder: (context, state) => ChildDetailScreen(
+          childId: state.pathParameters['childId']!,
+        ),
+      ),
+      GoRoute(
+        path: MeekzRoutes.compare,
+        builder: (context, state) => CompareScreen(
+          childId: state.pathParameters['childId']!,
+        ),
       ),
       GoRoute(
         path: MeekzRoutes.childEdit,

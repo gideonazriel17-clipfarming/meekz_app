@@ -114,7 +114,7 @@ class _DashboardContent extends ConsumerWidget {
             // ── Children list ────────────────────────────────────────────
             SectionHeader(
               title: 'Children',
-              subtitle: 'Tap "Start Screening" to begin a session',
+              subtitle: DashboardText.childrenHint,
               trailing: IconButton(
                 icon: const Icon(Icons.delete_sweep_rounded, color: MeekzColors.muted, size: 24),
                 tooltip: 'Recycle Bin',
@@ -247,7 +247,10 @@ class _ChildCard extends ConsumerWidget {
       LanguageCode.zh => '中文',
     };
 
+    // Tapping a child opens their screen: details, history and reports.
     return MeekzCard(
+      onTap: () => context.push(
+          MeekzRoutes.childDetail.replaceAll(':childId', child.childId)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -588,4 +591,10 @@ class _RecycleBinSheet extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Text added for app completion (gathered here for localisation later).
+abstract final class DashboardText {
+  static const childrenHint =
+      'Tap a child to see their screenings, or "Start Screening" to begin.';
 }
