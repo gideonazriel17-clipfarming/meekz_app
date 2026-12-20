@@ -1,0 +1,139 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../models/child_profile.dart';
+import '../models/screening_session.dart';
+import '../services/app_providers.dart';
+import '../services/app_router.dart';
+import '../services/friendly_error.dart';
+import 'meekz_theme.dart';
+
+/// Starts a screening for [child], or resumes the one already open.
+///
+/// - An unfinished screening is resumed instead of starting a second one.
+/// - A new screening starts only after the adult confirms, each time
+///   (user decision, 21 Dec 2026), and uses the child's preferred language
+///   for the games and the report.
+/// - Problems are shown as a calm message, never a raw error.
+Future<void> startOrResumeScreening(
+  BuildContext context,
+  WidgetRef ref,
+  ChildProfile child,
+) async {
+  final uid = ref.read(currentUidProvider);
+  if (uid == null) {
+    return;
+  }
+  final sessions = ref.read(screeningSessionServiceProvider);
+  try {
+    final open = await sessions.getOpenSessionForChild(
+      userId: uid,
+      childId: child.childId,
+    );
+    if (!context.mounted) {
+      return;
+    }
+    if (open != null) {
+      openAssessment(context, open);
+      return;
+    }
+    final confirmed = await confirmNewScreening(context, child.nameOrNickname);
+    if (!confirmed || !context.mounted) {
+      return;
+    }
+    final session = await sessions.startSession(
+      userId: uid,
+      childId: child.childId,
+      language: child.preferredLanguage,
+      consentConfirmed: true,
+    );
+    if (context.mounted) {
+      openAssessment(context, session);
+    }
+  } catch (e) {
+    if (context.mounted) {
+      showProblem(context, e);
+    }
+  }
+}
+
+void openAssessment(BuildContext context, ScreeningSession session) {
+  context.push(
+    MeekzRoutes.assessment
+        .replaceAll(':childId', session.childId)
+        .replaceAll(':sessionId', session.sessionId),
+  );
+}
+
+/// A calm message at the bottom of the screen for [error].
+void showProblem(BuildContext context, Object error) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content: Text(friendlyErrorMessage(error)),
+    backgroundColor: MeekzColors.danger,
+  ));
+}
+
+/// Asks the adult to confirm before a new screening. True if confirmed.
+Future<bool> confirmNewScreening(BuildContext context, String childName) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MeekzRadius.xl)),
+      title: const Text(StartScreeningText.title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(StartScreeningText.intro(childName)),
+            const SizedBox(height: 12),
+            for (final point in StartScreeningText.points(childName))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2, right: 8),
+                      child: Icon(Icons.check_rounded,
+                          size: 18, color: MeekzColors.primary),
+                    ),
+                    Expanded(child: Text(point)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text(StartScreeningText.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text(StartScreeningText.confirm),
+        ),
+      ],
+    ),
+  );
+  return confirmed == true;
+}
+
+/// Text for starting a screening (gathered here for localisation later).
+abstract final class StartScreeningText {
+  static const title = 'Before you start';
+  static String intro(String name) =>
+      'Please confirm the following before $name begins this screening:';
+  static List<String> points(String name) => [
+        'I am $name\'s parent or guardian, or I have their permission for '
+            'this screening.',
+        '$name is ready to play now, and I will stay nearby.',
+        'I understand that Meekz gives preliminary screening indicators '
+            'only, not a professional assessment.',
+      ];
+  static const cancel = 'Cancel';
+  static const confirm = 'I confirm, start';
+}

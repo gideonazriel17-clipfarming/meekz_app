@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_providers.dart';
+import 'friendly_error.dart';
+import '../screens/auth/consent_screen.dart';
 import '../screens/auth/auth_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/child/child_profile_form_screen.dart';
@@ -16,6 +18,7 @@ class MeekzRoutes {
   MeekzRoutes._();
   static const onboarding = '/onboarding';
   static const auth = '/auth';
+  static const consent = '/consent';
   static const dashboard = '/dashboard';
   static const childNew = '/children/new';
   static const childEdit = '/children/:childId/edit';
@@ -56,6 +59,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: MeekzRoutes.auth,
         builder: (context, state) => const AuthScreen(),
+      ),
+      GoRoute(
+        path: MeekzRoutes.consent,
+        builder: (context, state) => const ConsentScreen(),
       ),
       GoRoute(
         path: MeekzRoutes.dashboard,
@@ -108,9 +115,26 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
     ],
+    // A calm page instead of the raw routing error (AGENTS.md).
     errorBuilder: (context, state) => Scaffold(
-      body: Center(
-        child: Text('Page not found: ${state.error}'),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(ErrorText.pageNotFound,
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => context.go(MeekzRoutes.dashboard),
+                  child: const Text(ErrorText.backHome),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     ),
   );

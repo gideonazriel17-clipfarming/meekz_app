@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../models/child_profile.dart';
 import '../../models/app_enums.dart';
-import '../../services/screening_session_service.dart';
+import '../../services/friendly_error.dart';
+import '../../services/user_service.dart';
+import '../../widgets/start_screening.dart';
 import '../../services/app_providers.dart';
 import '../../services/app_router.dart';
 import '../../widgets/meekz_theme.dart';
@@ -19,7 +21,8 @@ class DashboardScreen extends ConsumerWidget {
 
     return authAsync.when(
       loading: () => const Scaffold(body: LoadingBody()),
-      error: (e, _) => Scaffold(body: ErrorBody(message: e.toString())),
+      error: (e, _) =>
+          Scaffold(body: ErrorBody(message: friendlyErrorMessage(e))),
       data: (user) {
         if (user == null) {
           WidgetsBinding.instance
@@ -54,6 +57,14 @@ class _DashboardContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(userProfileProvider(uid));
     final childrenAsync = ref.watch(childrenProvider(uid));
+
+    // No profile means consent was never given: ask for it, never assume
+    // it (user decision, 21 Dec 2026).
+    if (profileAsync.error is MissingUserProfileException) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) context.go(MeekzRoutes.consent);
+      });
+    }
 
     return Scaffold(
       backgroundColor: MeekzColors.background,
@@ -114,7 +125,7 @@ class _DashboardContent extends ConsumerWidget {
             childrenAsync.when(
               loading: () => const LoadingBody(message: 'Loading profiles…'),
               error: (e, _) => ErrorBody(
-                message: e.toString(),
+                message: friendlyErrorMessage(e),
                 onRetry: () => ref.invalidate(childrenProvider(uid)),
               ),
               data: (children) => children.isEmpty
@@ -237,7 +248,6 @@ class _ChildCard extends ConsumerWidget {
     };
 
     return MeekzCard(
-      onTap: () => _startOrResumeSession(context, ref),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -307,42 +317,12 @@ class _ChildCard extends ConsumerWidget {
           const SizedBox(height: 12),
           MeekzButton(
             label: 'Start Screening',
-            onPressed: () => _startOrResumeSession(context, ref),
+            onPressed: () => startOrResumeScreening(context, ref, child),
             icon: Icons.play_arrow_rounded,
           ),
         ],
       ),
     );
-  }
-
-  Future<void> _startOrResumeSession(
-      BuildContext context, WidgetRef ref) async {
-    final sessionService = ScreeningSessionService();
-    final lang = ref.read(selectedLanguageProvider);
-    try {
-      final session = await sessionService.startSession(
-        userId: uid,
-        childId: child.childId,
-        language: lang,
-        consentConfirmed: true,
-      );
-      if (context.mounted) {
-        context.push(
-          MeekzRoutes.assessment
-              .replaceAll(':childId', child.childId)
-              .replaceAll(':sessionId', session.sessionId),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString()),
-            backgroundColor: MeekzColors.danger,
-          ),
-        );
-      }
-    }
   }
 }
 
@@ -470,7 +450,7 @@ class _RecycleBinSheet extends ConsumerWidget {
                 ),
                 error: (err, _) => Center(
                   child: Text(
-                    err.toString(),
+                    friendlyErrorMessage(err),
                     style: GoogleFonts.quicksand(color: MeekzColors.danger),
                   ),
                 ),
@@ -575,7 +555,7 @@ class _RecycleBinSheet extends ConsumerWidget {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text(
-                                          e.toString(),
+                                          friendlyErrorMessage(e),
                                           style: GoogleFonts.quicksand(),
                                         ),
                                         backgroundColor: MeekzColors.danger,
