@@ -10,6 +10,7 @@ import '../../services/app_router.dart';
 import '../../services/friendly_error.dart';
 import '../../services/meekz_exception.dart';
 import '../../services/screening_history_service.dart';
+import '../../widgets/child_deletion.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 import '../../widgets/start_screening.dart';
@@ -74,6 +75,19 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
       .replaceAll(':childId', widget.childId)
       .replaceAll(':sessionId', entry.session.sessionId);
 
+  Future<void> _remove(ChildProfile child, _ChildAction action) async {
+    final bool removed;
+    if (action == _ChildAction.moveToBin) {
+      removed = await moveChildToBin(context, ref, child);
+    } else {
+      removed = await deleteChildForever(context, ref, child);
+    }
+    // A half-finished permanent deletion also hides the child, so go home.
+    if (mounted && (removed || action == _ChildAction.deleteForever)) {
+      context.go(MeekzRoutes.dashboard);
+    }
+  }
+
   void _back() {
     if (context.canPop()) {
       context.pop();
@@ -116,6 +130,22 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
             tooltip: ChildDetailText.edit,
             onPressed: () => _open(
                 MeekzRoutes.childEdit.replaceAll(':childId', child.childId)),
+          ),
+          // Removing a child is easy to find here (Phase 1).
+          PopupMenuButton<_ChildAction>(
+            tooltip: ChildDeletionText.moreOptions,
+            onSelected: (action) => _remove(child, action),
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: _ChildAction.moveToBin,
+                child: Text(ChildDeletionText.moveToBin),
+              ),
+              PopupMenuItem(
+                value: _ChildAction.deleteForever,
+                child: Text(ChildDeletionText.deleteForever,
+                    style: TextStyle(color: MeekzColors.danger)),
+              ),
+            ],
           ),
         ],
       ),
@@ -194,6 +224,8 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
     );
   }
 }
+
+enum _ChildAction { moveToBin, deleteForever }
 
 String _formatDate(DateTime date) => DateFormat('d MMM yyyy').format(date);
 

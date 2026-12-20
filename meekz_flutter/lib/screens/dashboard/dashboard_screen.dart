@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import '../../models/child_profile.dart';
 import '../../models/app_enums.dart';
+import '../../services/data_deletion_service.dart';
 import '../../services/friendly_error.dart';
 import '../../services/user_service.dart';
 import '../../widgets/start_screening.dart';
 import '../../services/app_providers.dart';
 import '../../services/app_router.dart';
+import '../../widgets/child_deletion.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 
@@ -402,12 +405,75 @@ class _GreetingShimmer extends StatelessWidget {
 }
 
 // ─── Recycle Bin Bottom Sheet ────────────────────────────────────────────────
-class _RecycleBinSheet extends ConsumerWidget {
+class _RecycleBinSheet extends ConsumerStatefulWidget {
   const _RecycleBinSheet({required this.uid});
   final String uid;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RecycleBinSheet> createState() => _RecycleBinSheetState();
+}
+
+class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
+  bool _tidying = true;
+  String? _tidyProblem;
+
+  String get uid => widget.uid;
+
+  @override
+  void initState() {
+    super.initState();
+    _tidy();
+  }
+
+  /// Finishes deletions that were cut off and deletes profiles that have
+  /// been here for 30 days or more (client-side, so only when the bin is
+  /// opened: a documented limitation).
+  Future<void> _tidy() async {
+    try {
+      await ref.read(dataDeletionServiceProvider).tidyRecycleBin(userId: uid);
+    } catch (e) {
+      _tidyProblem = friendlyErrorMessage(e);
+    }
+    ref.invalidate(deletedChildrenProvider(uid));
+    if (mounted) setState(() => _tidying = false);
+  }
+
+  Future<void> _restore(ChildProfile child) async {
+    try {
+      await ref
+          .read(childProfileServiceProvider)
+          .restoreChildProfile(userId: uid, childId: child.childId);
+      ref.invalidate(childrenProvider(uid));
+      ref.invalidate(deletedChildrenProvider(uid));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Restored ${child.nameOrNickname} successfully!',
+              style: GoogleFonts.quicksand(),
+            ),
+            backgroundColor: MeekzColors.primary,
+          ),
+        );
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(e),
+              style: GoogleFonts.quicksand(),
+            ),
+            backgroundColor: MeekzColors.danger,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final deletedAsync = ref.watch(deletedChildrenProvider(uid));
 
     return SafeArea(
@@ -436,158 +502,202 @@ class _RecycleBinSheet extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Select a deleted profile to restore it back to your active list.',
+              ChildDeletionText.binExplainer,
               style: GoogleFonts.quicksand(
                 fontSize: 13,
                 color: MeekzColors.muted,
               ),
             ),
+            if (_tidyProblem != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _tidyProblem!,
+                style: GoogleFonts.quicksand(
+                    fontSize: 13, color: MeekzColors.danger),
+              ),
+            ],
             const SizedBox(height: 20),
             Flexible(
-              child: deletedAsync.when(
-                loading: () => const Center(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: CircularProgressIndicator(),
-                  ),
-                ),
-                error: (err, _) => Center(
-                  child: Text(
-                    friendlyErrorMessage(err),
-                    style: GoogleFonts.quicksand(color: MeekzColors.danger),
-                  ),
-                ),
-                data: (deletedList) {
-                  if (deletedList.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 36),
-                      child: Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('♻️', style: TextStyle(fontSize: 40)),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Recycle Bin is empty',
-                              style: GoogleFonts.quicksand(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: MeekzColors.ink,
-                              ),
-                            ),
-                          ],
+              child: _tidying
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: CircularProgressIndicator(),
+                      ),
+                    )
+                  : deletedAsync.when(
+                      loading: () => const Center(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: CircularProgressIndicator(),
                         ),
                       ),
-                    );
-                  }
-
-                  return ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: deletedList.length,
-                    itemBuilder: (context, idx) {
-                      final child = deletedList[idx];
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: MeekzColors.surface,
-                          borderRadius: BorderRadius.circular(MeekzRadius.md),
-                          border: Border.all(color: MeekzColors.border),
+                      error: (err, _) => Center(
+                        child: Text(
+                          friendlyErrorMessage(err),
+                          style:
+                              GoogleFonts.quicksand(color: MeekzColors.danger),
                         ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: MeekzColors.muted.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(MeekzRadius.sm),
-                              ),
-                              child: const Center(
-                                child: Text('👶', style: TextStyle(fontSize: 18)),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
+                      ),
+                      data: (deletedList) {
+                        if (deletedList.isEmpty) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 36),
+                            child: Center(
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  const Text('♻️',
+                                      style: TextStyle(fontSize: 40)),
+                                  const SizedBox(height: 12),
                                   Text(
-                                    child.nameOrNickname,
+                                    'Recycle Bin is empty',
                                     style: GoogleFonts.quicksand(
-                                      fontWeight: FontWeight.w800,
                                       fontSize: 15,
+                                      fontWeight: FontWeight.w700,
                                       color: MeekzColors.ink,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Age ${child.age}',
-                                    style: GoogleFonts.quicksand(
-                                      fontSize: 12,
-                                      color: MeekzColors.muted,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            TextButton.icon(
-                              onPressed: () async {
-                                try {
-                                  await ref
-                                      .read(childProfileServiceProvider)
-                                      .restoreChildProfile(
-                                        userId: uid,
-                                        childId: child.childId,
-                                      );
-                                  ref.invalidate(childrenProvider(uid));
-                                  ref.invalidate(deletedChildrenProvider(uid));
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Restored ${child.nameOrNickname} successfully!',
-                                          style: GoogleFonts.quicksand(),
-                                        ),
-                                        backgroundColor: MeekzColors.primary,
-                                      ),
-                                    );
-                                    Navigator.pop(context);
-                                  }
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          friendlyErrorMessage(e),
-                                          style: GoogleFonts.quicksand(),
-                                        ),
-                                        backgroundColor: MeekzColors.danger,
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                              icon: const Icon(Icons.restore_from_trash_rounded, size: 16),
-                              label: Text(
-                                'Restore',
-                                style: GoogleFonts.quicksand(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              style: TextButton.styleFrom(
-                                foregroundColor: MeekzColors.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
+                          );
+                        }
+
+                        return ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: deletedList.length,
+                          itemBuilder: (context, idx) => _BinItem(
+                            child: deletedList[idx],
+                            onRestore: () => _restore(deletedList[idx]),
+                            onDeleteForever: () => deleteChildForever(
+                                context, ref, deletedList[idx]),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BinItem extends StatelessWidget {
+  const _BinItem({
+    required this.child,
+    required this.onRestore,
+    required this.onDeleteForever,
+  });
+
+  final ChildProfile child;
+  final VoidCallback onRestore;
+  final VoidCallback onDeleteForever;
+
+  @override
+  Widget build(BuildContext context) {
+    final deletedAt = child.deletedAt;
+    final status = child.deletionPending
+        ? ChildDeletionText.pending
+        : deletedAt == null
+            ? null
+            : ChildDeletionText.goesOn(DateFormat('d MMM yyyy').format(
+                deletedAt.add(const Duration(
+                    days: DataDeletionService.recycleBinDays))));
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: MeekzColors.surface,
+        borderRadius: BorderRadius.circular(MeekzRadius.md),
+        border: Border.all(color: MeekzColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: MeekzColors.muted.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(MeekzRadius.sm),
+                ),
+                child: const Center(
+                  child: Text('👶', style: TextStyle(fontSize: 18)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      child.nameOrNickname,
+                      style: GoogleFonts.quicksand(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                        color: MeekzColors.ink,
+                      ),
+                    ),
+                    Text(
+                      'Age ${child.age}',
+                      style: GoogleFonts.quicksand(
+                        fontSize: 12,
+                        color: MeekzColors.muted,
+                      ),
+                    ),
+                    if (status != null)
+                      Text(
+                        status,
+                        style: GoogleFonts.quicksand(
+                          fontSize: 12,
+                          color: child.deletionPending
+                              ? MeekzColors.danger
+                              : MeekzColors.muted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            children: [
+              // A half-deleted profile cannot be restored.
+              if (!child.deletionPending)
+                TextButton.icon(
+                  onPressed: onRestore,
+                  icon: const Icon(Icons.restore_from_trash_rounded, size: 16),
+                  label: Text(
+                    'Restore',
+                    style: GoogleFonts.quicksand(fontWeight: FontWeight.w700),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: MeekzColors.primary,
+                  ),
+                ),
+              TextButton.icon(
+                onPressed: onDeleteForever,
+                icon: const Icon(Icons.delete_forever_rounded, size: 16),
+                label: Text(
+                  child.deletionPending
+                      ? ChildDeletionText.finishDeleting
+                      : ChildDeletionText.deleteForever,
+                  style: GoogleFonts.quicksand(fontWeight: FontWeight.w700),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: MeekzColors.danger,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

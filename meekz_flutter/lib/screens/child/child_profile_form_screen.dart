@@ -5,8 +5,10 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/app_enums.dart';
 import '../../services/app_providers.dart';
+import '../../services/app_router.dart';
 import '../../services/friendly_error.dart';
 import '../../services/meekz_exception.dart';
+import '../../widgets/child_deletion.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 
@@ -117,32 +119,7 @@ class _ChildProfileFormScreenState
   }
 
   Future<void> _confirmDelete(BuildContext context) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(MeekzRadius.xl)),
-        title: Text(ChildFormText.binTitle,
-            style: GoogleFonts.quicksand(fontWeight: FontWeight.w800)),
-        content: Text(
-          ChildFormText.binMessage(_nameCtrl.text.trim()),
-          style: GoogleFonts.quicksand(fontSize: 14),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(ChildFormText.binConfirm,
-                style: TextStyle(color: MeekzColors.danger)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
+    if (await confirmMoveToBin(context, _nameCtrl.text.trim())) {
       _deleteProfile();
     }
   }
@@ -164,8 +141,9 @@ class _ChildProfileFormScreenState
 
       ref.invalidate(childrenProvider(uid));
       ref.invalidate(deletedChildrenProvider(uid));
+      // Home, not back: the child's own screen no longer applies.
       if (mounted) {
-        context.pop();
+        context.go(MeekzRoutes.dashboard);
       }
     } catch (e) {
       setState(() => _error = friendlyErrorMessage(e));
@@ -324,7 +302,7 @@ class _ChildProfileFormScreenState
                   if (_isEditing) ...[
                     const SizedBox(height: 14),
                     MeekzButton(
-                      label: ChildFormText.binConfirm,
+                      label: ChildDeletionText.moveToBin,
                       variant: MeekzButtonVariant.danger,
                       onPressed: () => _confirmDelete(context),
                       isLoading: _loading,
@@ -576,14 +554,4 @@ class _ErrorBanner extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Text added for app completion (gathered here for localisation later).
-abstract final class ChildFormText {
-  static const binTitle = 'Move to Recycle Bin?';
-  static String binMessage(String name) =>
-      '${name.isEmpty ? 'This profile' : name} will be moved to the Recycle '
-      'Bin with all screening results. You can restore it from the Recycle '
-      'Bin on the home screen.';
-  static const binConfirm = 'Move to Recycle Bin';
 }
