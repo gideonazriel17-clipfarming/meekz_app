@@ -27,6 +27,7 @@ class UserService {
       'email': email.trim(),
       'role': role.value,
       'consentAccepted': consentAccepted,
+      'consentUpdatedAt': FieldValue.serverTimestamp(),
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
@@ -73,9 +74,13 @@ class UserService {
   }) async {
     await _users.doc(userId).update({
       'consentAccepted': consentAccepted,
+      'consentUpdatedAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
+
+  /// Deletes the adult's own profile (account deletion, last data step).
+  Future<void> deleteUserProfile(String userId) => _users.doc(userId).delete();
 }
 
 /// The signed-in adult has no profile yet, so consent has not been given.

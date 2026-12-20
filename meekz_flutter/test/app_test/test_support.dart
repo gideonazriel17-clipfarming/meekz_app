@@ -1,5 +1,6 @@
 // Shared helpers for widget tests of the app screens (tests only).
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -99,12 +100,71 @@ class FakeUser implements User {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Records sign-outs instead of calling Firebase.
+/// Stands in for Firebase sign-in. Records what the app asked for, and
+/// signs the adult out (the auth stream sends null) on sign-out or when
+/// the sign-in is deleted, as Firebase does.
 class FakeAuthService implements AuthService {
+  FakeAuthService([this.user]);
+
+  User? user;
+  final _changes = StreamController<User?>.broadcast();
+
+  /// The password [reauthenticate] accepts (a made-up test value).
+  static const testPassword = 'test-password-1';
+
   int signOuts = 0;
+  final resetEmails = <String>[];
+  final reauthPasswords = <String>[];
+  bool signInDeleted = false;
+
+  /// Error thrown by [sendPasswordReset] or [deleteSignIn], if set.
+  FirebaseAuthException? resetError;
+  FirebaseAuthException? deleteError;
+
+  /// Called after the sign-in is deleted. Tests use it to make the fake
+  /// database refuse writes, as Firestore refuses a signed-out caller.
+  void Function()? onSignInDeleted;
+
+  Stream<User?> states() async* {
+    yield user;
+    yield* _changes.stream;
+  }
+
+  void _signOut() {
+    user = null;
+    _changes.add(null);
+  }
 
   @override
-  Future<void> logout() async => signOuts++;
+  User? getCurrentUser() => user;
+
+  @override
+  Future<void> logout() async {
+    signOuts++;
+    _signOut();
+  }
+
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    if (resetError != null) throw resetError!;
+    resetEmails.add(email.trim());
+  }
+
+  @override
+  Future<void> reauthenticate(String password) async {
+    reauthPasswords.add(password);
+    if (password != testPassword) {
+      throw FirebaseAuthException(code: 'invalid-credential');
+    }
+  }
+
+  @override
+  Future<void> deleteSignIn() async {
+    if (deleteError != null) throw deleteError!;
+    signInDeleted = true;
+    onSignInDeleted?.call();
+    _signOut();
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -140,10 +200,11 @@ Future<TestApp> pumpMeekz(
 }) async {
   usePhoneScreen(tester);
   final user = uid == null ? null : FakeUser(uid, email: '$uid@example.test');
+  final auth = FakeAuthService(user);
   final container = ProviderContainer(overrides: [
     firestoreProvider.overrideWithValue(fs),
-    authServiceProvider.overrideWithValue(FakeAuthService()),
-    authStateProvider.overrideWith((ref) => Stream.value(user)),
+    authServiceProvider.overrideWithValue(auth),
+    authStateProvider.overrideWith((ref) => auth.states()),
     ...overrides,
   ]);
   addTearDown(container.dispose);

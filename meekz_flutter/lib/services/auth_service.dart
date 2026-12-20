@@ -54,4 +54,27 @@ class AuthService {
   }
 
   Future<void> logout() => _firebaseAuth.signOut();
+
+  /// Emails a link to choose a new password. Firebase does not say whether
+  /// an account exists for [email], so the app's message does not either.
+  Future<void> sendPasswordReset(String email) =>
+      _firebaseAuth.sendPasswordResetEmail(email: email.trim());
+
+  /// Confirms the signed-in adult's password, as Firebase requires shortly
+  /// before deleting an account (otherwise 'requires-recent-login').
+  Future<void> reauthenticate(String password) async {
+    final user = _firebaseAuth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw FirebaseAuthException(code: 'requires-recent-login');
+    }
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: password),
+    );
+  }
+
+  /// Deletes the signed-in adult's sign-in. Firebase then signs them out.
+  Future<void> deleteSignIn() async {
+    await _firebaseAuth.currentUser?.delete();
+  }
 }

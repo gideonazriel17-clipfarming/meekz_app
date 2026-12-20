@@ -10,6 +10,7 @@ class AdultUserProfile {
     required this.consentAccepted,
     required this.createdAt,
     required this.updatedAt,
+    this.consentUpdatedAt,
   });
 
   final String userId;
@@ -20,6 +21,9 @@ class AdultUserProfile {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  /// When consent was last given or withdrawn (absent on older profiles).
+  final DateTime? consentUpdatedAt;
+
   factory AdultUserProfile.fromFirestore(Map<String, dynamic> data) {
     return AdultUserProfile(
       userId: data['userId'] as String,
@@ -29,6 +33,7 @@ class AdultUserProfile {
       consentAccepted: data['consentAccepted'] as bool? ?? false,
       createdAt: dateTimeFromFirestore(data['createdAt']),
       updatedAt: dateTimeFromFirestore(data['updatedAt']),
+      consentUpdatedAt: dateTimeFromFirestore(data['consentUpdatedAt']),
     );
   }
 }

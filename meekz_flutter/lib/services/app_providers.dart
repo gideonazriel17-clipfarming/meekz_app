@@ -6,6 +6,7 @@ import '../classification/risk_classification_service.dart';
 import '../models/adult_user_profile.dart';
 import '../models/app_enums.dart';
 import '../models/child_profile.dart';
+import 'account_service.dart';
 import 'auth_service.dart';
 import 'child_profile_service.dart';
 import 'data_deletion_service.dart';
@@ -42,6 +43,11 @@ final sessionProgressServiceProvider = Provider<SessionProgressService>(
     (ref) => SessionProgressService(firestore: ref.watch(firestoreProvider)));
 final dataDeletionServiceProvider = Provider<DataDeletionService>(
     (ref) => DataDeletionService(firestore: ref.watch(firestoreProvider)));
+final accountServiceProvider = Provider<AccountService>((ref) => AccountService(
+      auth: ref.watch(authServiceProvider),
+      users: ref.watch(userServiceProvider),
+      deletion: ref.watch(dataDeletionServiceProvider),
+    ));
 final screeningHistoryServiceProvider = Provider<ScreeningHistoryService>(
     (ref) => ScreeningHistoryService(firestore: ref.watch(firestoreProvider)));
 

@@ -29,6 +29,18 @@ String friendlyErrorMessage(Object error) {
         return ErrorText.noAccess;
       case 'not-found':
         return ErrorText.notFound;
+      // Sign-in problems (account screen, forgot password).
+      case 'wrong-password':
+      case 'invalid-credential':
+        return ErrorText.wrongPassword;
+      case 'too-many-requests':
+        return ErrorText.tooManyAttempts;
+      case 'requires-recent-login':
+      case 'user-mismatch':
+      case 'user-token-expired':
+        return ErrorText.signInAgain;
+      case 'invalid-email':
+        return ErrorText.invalidEmail;
     }
   }
   return ErrorText.general;
@@ -45,5 +57,12 @@ abstract final class ErrorText {
       'deleted.';
   static const general = 'Something went wrong. Please try again.';
   static const pageNotFound = 'This page could not be found.';
+  static const wrongPassword = 'That password is not correct. Please try '
+      'again.';
+  static const tooManyAttempts = 'There have been too many attempts. Please '
+      'wait a few minutes and try again.';
+  static const signInAgain = 'For your safety, please sign out, sign in '
+      'again, and then try once more.';
+  static const invalidEmail = 'Please enter a valid email address.';
   static const backHome = 'Back to home';
 }
