@@ -10,6 +10,7 @@ import 'auth_service.dart';
 import 'child_profile_service.dart';
 import 'game_result_service.dart';
 import 'result_summary_service.dart';
+import 'screening_history_service.dart';
 import 'screening_session_service.dart';
 import 'session_progress_service.dart';
 import 'user_service.dart';
@@ -38,6 +39,8 @@ final resultSummaryServiceProvider = Provider<ResultSummaryService>(
     (ref) => ResultSummaryService(firestore: ref.watch(firestoreProvider)));
 final sessionProgressServiceProvider = Provider<SessionProgressService>(
     (ref) => SessionProgressService(firestore: ref.watch(firestoreProvider)));
+final screeningHistoryServiceProvider = Provider<ScreeningHistoryService>(
+    (ref) => ScreeningHistoryService(firestore: ref.watch(firestoreProvider)));
 
 // ─── Auth state ─────────────────────────────────────────────────────────────
 final authStateProvider = StreamProvider<User?>((ref) {

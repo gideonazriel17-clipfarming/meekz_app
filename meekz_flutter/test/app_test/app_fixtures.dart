@@ -104,3 +104,62 @@ Future<void> saveResult(
     consistencyScore: 1.0,
   );
 }
+
+/// A classification, stored directly (as the classifier would save it).
+void seedClassification(
+  FakeFirestore fs,
+  String id,
+  String sessionId, {
+  String childId = 'c1',
+  String uid = testUid,
+  String overall = 'low',
+  String literacy = 'low',
+  String numeracy = 'low',
+  String attention = 'low',
+  String reliability = 'valid',
+  DateTime? createdAt,
+}) {
+  fs.seed('riskClassifications', id, {
+    'classificationId': id,
+    'sessionId': sessionId,
+    'childId': childId,
+    'userId': uid,
+    'literacyIndicator': literacy,
+    'numeracyIndicator': numeracy,
+    'attentionIndicator': attention,
+    'overallIndicator': overall,
+    'reliabilityFlag': reliability,
+    'reasonCodes': <String>[],
+    'disclaimer': 'This result is a preliminary screening indicator only.',
+    'createdAt': createdAt,
+  });
+}
+
+/// A finished screening with its classification, on [day] of Dec 2026.
+void seedFinished(
+  FakeFirestore fs,
+  String sessionId,
+  int day, {
+  String childId = 'c1',
+  String overall = 'low',
+  String literacy = 'low',
+  String numeracy = 'low',
+  String attention = 'low',
+  String reliability = 'valid',
+  List<String> done = const ['literacy', 'numeracy', 'attention'],
+}) {
+  seedSession(fs, sessionId,
+      childId: childId,
+      status: 'completed',
+      done: done,
+      createdAt: DateTime(2026, 12, day, 9),
+      completedAt: DateTime(2026, 12, day, 9, 30));
+  seedClassification(fs, 'cls_$sessionId', sessionId,
+      childId: childId,
+      overall: overall,
+      literacy: literacy,
+      numeracy: numeracy,
+      attention: attention,
+      reliability: reliability,
+      createdAt: DateTime(2026, 12, day, 9, 30));
+}
