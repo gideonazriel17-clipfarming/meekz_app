@@ -299,6 +299,7 @@ class _ChildProfileFormScreenState
                     isLoading: _loading,
                     icon: _isEditing ? Icons.save_rounded : Icons.add_rounded,
                   ),
+                  if (_loading) const SlowHint(saving: true),
                   if (_isEditing) ...[
                     const SizedBox(height: 14),
                     MeekzButton(

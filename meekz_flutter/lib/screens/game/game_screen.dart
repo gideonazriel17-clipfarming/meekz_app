@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -59,6 +60,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   TapSessionPlan? _tapPlan; // literacy and numeracy
   List<GoNoGoTrial>? _trials; // attention-related task behaviour
   String? _loadProblem;
+  bool _canRetryLoad = false;
 
   bool _hasStarted = false;
   bool _submitting = false;
@@ -110,11 +112,24 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       if (mounted) {
         setState(() => _loadProblem = friendlyErrorMessage(e));
       }
-    } catch (_) {
+    } catch (e) {
+      // A connection problem says so, and can be retried.
       if (mounted) {
-        setState(() => _loadProblem = GameText.loadFailed);
+        setState(() {
+          _loadProblem =
+              e is FirebaseException ? friendlyErrorMessage(e) : GameText.loadFailed;
+          _canRetryLoad = true;
+        });
       }
     }
+  }
+
+  void _retryLoad() {
+    setState(() {
+      _loadProblem = null;
+      _canRetryLoad = false;
+    });
+    _loadSession();
   }
 
   // ── Saving ─────────────────────────────────────────────────────────────
@@ -276,7 +291,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       // Back is ignored while the result is being saved.
       return const PopScope(
         canPop: false,
-        child: Scaffold(body: LoadingBody(message: 'Saving results…')),
+        child: Scaffold(body: LoadingBody(message: 'Saving results…', saving: true)),
       );
     }
 
@@ -294,6 +309,8 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     if (loadProblem != null) {
       return _ProblemScreen(
         message: loadProblem,
+        retryLabel: _canRetryLoad ? GameText.tryAgain : null,
+        onRetry: _canRetryLoad ? _retryLoad : null,
         onBack: () => context.pop(),
       );
     }
@@ -585,4 +602,5 @@ class _InstructionScreen extends StatelessWidget {
 abstract final class GameText {
   static const loadFailed =
       'This activity could not be loaded. Please go back and try again.';
+  static const tryAgain = 'Try again';
 }

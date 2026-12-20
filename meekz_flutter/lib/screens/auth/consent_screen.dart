@@ -203,6 +203,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                 onPressed: _saving ? null : _save,
                 icon: Icons.check_rounded,
               ),
+              if (_saving) const SlowHint(saving: true),
               const SizedBox(height: 8),
               Center(
                 child: TextButton(

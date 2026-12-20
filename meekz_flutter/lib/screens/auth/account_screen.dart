@@ -217,6 +217,11 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
       children: [
+        if (_busy) ...[
+          const LinearProgressIndicator(),
+          const SlowHint(saving: true),
+          const SizedBox(height: 8),
+        ],
         // ── Your details ─────────────────────────────────────────────
         const SectionHeader(title: AccountText.details),
         const SizedBox(height: 8),
@@ -443,6 +448,7 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
               if (_working) ...[
                 const SizedBox(height: 12),
                 const LinearProgressIndicator(),
+                const SlowHint(saving: true),
               ],
             ],
           ),

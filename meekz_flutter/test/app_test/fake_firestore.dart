@@ -29,6 +29,16 @@ class FakeFirestore implements FirebaseFirestore {
   /// If set, every read throws this (for example, no connection).
   Object? failReads;
 
+  /// If set, every write waits this long first (a slow connection).
+  Duration? writeDelay;
+
+  Future<void> _slow() async {
+    final delay = writeDelay;
+    if (delay != null) {
+      await Future<void>.delayed(delay);
+    }
+  }
+
   void _read() {
     final error = failReads;
     if (error != null) {
@@ -212,6 +222,7 @@ class _FakeDocRef implements DocumentReference<Doc> {
 
   @override
   Future<void> set(Doc data, [SetOptions? options]) async {
+    await fs._slow();
     fs._write();
     _applySet(data, options);
   }
@@ -224,6 +235,7 @@ class _FakeDocRef implements DocumentReference<Doc> {
 
   @override
   Future<void> update(Map<Object, Object?> data) async {
+    await fs._slow();
     fs._write();
     _applyUpdate(data);
   }
@@ -239,6 +251,7 @@ class _FakeDocRef implements DocumentReference<Doc> {
 
   @override
   Future<void> delete() async {
+    await fs._slow();
     fs._write();
     _table.remove(id);
   }
@@ -346,6 +359,7 @@ class _FakeBatch implements WriteBatch {
           code: 'invalid-argument',
           message: 'A batch can hold at most 500 operations');
     }
+    await fs._slow();
     fs._write();
     for (final op in _ops) {
       op();

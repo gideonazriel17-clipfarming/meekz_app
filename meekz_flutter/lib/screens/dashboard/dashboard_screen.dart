@@ -25,8 +25,10 @@ class DashboardScreen extends ConsumerWidget {
 
     return authAsync.when(
       loading: () => const Scaffold(body: LoadingBody()),
-      error: (e, _) =>
-          Scaffold(body: ErrorBody(message: friendlyErrorMessage(e))),
+      error: (e, _) => Scaffold(
+          body: ErrorBody(
+              message: friendlyErrorMessage(e),
+              onRetry: () => ref.invalidate(authStateProvider))),
       data: (user) {
         if (user == null) {
           WidgetsBinding.instance
@@ -461,6 +463,16 @@ class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
     if (mounted) setState(() => _tidying = false);
   }
 
+  /// Tries the tidy-up and the list again (for example, after the
+  /// connection returns).
+  void _retry() {
+    setState(() {
+      _tidying = true;
+      _tidyProblem = null;
+    });
+    _tidy();
+  }
+
   Future<void> _restore(ChildProfile child) async {
     try {
       await ref
@@ -555,12 +567,21 @@ class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
                           child: CircularProgressIndicator(),
                         ),
                       ),
-                      error: (err, _) => Center(
-                        child: Text(
-                          friendlyErrorMessage(err),
-                          style:
-                              GoogleFonts.quicksand(color: MeekzColors.danger),
-                        ),
+                      // Compact: the sheet has little room.
+                      error: (err, _) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            friendlyErrorMessage(err),
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.quicksand(
+                                color: MeekzColors.danger),
+                          ),
+                          TextButton(
+                            onPressed: _retry,
+                            child: const Text(ErrorText.tryAgain),
+                          ),
+                        ],
                       ),
                       data: (deletedList) {
                         if (deletedList.isEmpty) {

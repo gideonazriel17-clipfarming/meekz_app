@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../models/app_disclaimer.dart';
 import '../../models/app_enums.dart';
 import '../../models/child_profile.dart';
 import '../../services/app_providers.dart';
@@ -218,6 +219,11 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
                     },
                   ),
                 ),
+            // Indicators on screen are always qualified (Phase 5).
+            if (_entries.any((e) => e.classification != null)) ...[
+              const SizedBox(height: 14),
+              const DisclaimerBanner(text: meekzRequiredDisclaimer),
+            ],
           ],
         ),
       ),

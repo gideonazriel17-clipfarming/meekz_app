@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -452,8 +454,12 @@ class ReliabilityBanner extends StatelessWidget {
 
 // ─── LoadingBody ─────────────────────────────────────────────────────────────
 class LoadingBody extends StatelessWidget {
-  const LoadingBody({super.key, this.message});
+  const LoadingBody({super.key, this.message, this.saving = false});
   final String? message;
+
+  /// True while saving: the slow-connection hint then says the save will
+  /// finish by itself (see [SlowHint]).
+  final bool saving;
 
   @override
   Widget build(BuildContext context) {
@@ -476,10 +482,114 @@ class LoadingBody extends StatelessWidget {
               style: GoogleFonts.quicksand(color: MeekzColors.muted, fontSize: 14),
             ),
           ],
+          SlowHint(saving: saving),
         ],
       ),
     );
   }
+}
+
+/// Shown under a spinner once it has run for [after]: a calm word about
+/// the connection instead of a spinner that never explains itself.
+///
+/// Offline, Firestore keeps a save waiting and sends it when the
+/// connection returns (also after the app is reopened), so while saving
+/// the hint says there is no need to start again (starting again could
+/// save the same thing twice).
+class SlowHint extends StatefulWidget {
+  const SlowHint({
+    super.key,
+    this.saving = false,
+    this.after = const Duration(seconds: 8),
+  });
+
+  final bool saving;
+  final Duration after;
+
+  @override
+  State<SlowHint> createState() => _SlowHintState();
+}
+
+class _SlowHintState extends State<SlowHint> {
+  Timer? _timer;
+  bool _show = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.after, () {
+      if (mounted) setState(() => _show = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_show) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Text(
+        widget.saving ? LoadingText.slowSave : LoadingText.slow,
+        textAlign: TextAlign.center,
+        style: GoogleFonts.quicksand(color: MeekzColors.muted, fontSize: 13),
+      ),
+    );
+  }
+}
+
+/// Runs [work] behind a small progress dialog (it cannot be dismissed, so
+/// the same save is not started twice), then closes the dialog, also if
+/// [work] fails. Errors are passed on to the caller.
+Future<T> runWithProgress<T>(
+  BuildContext context,
+  String message,
+  Future<T> Function() work,
+) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    useRootNavigator: true,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(width: 20),
+                Expanded(child: Text(message)),
+              ],
+            ),
+            const SlowHint(saving: true),
+          ],
+        ),
+      ),
+    ),
+  );
+  try {
+    return await work();
+  } finally {
+    navigator.pop();
+  }
+}
+
+/// Text for loading and saving (gathered here for localisation later).
+abstract final class LoadingText {
+  static const slow = 'This is taking longer than usual. Please check the '
+      'internet connection.';
+  static const slowSave = 'Still saving. Please check the internet '
+      'connection. Meekz finishes saving by itself when the connection '
+      'returns, so there is no need to start again.';
 }
 
 // ─── ErrorBody ───────────────────────────────────────────────────────────────

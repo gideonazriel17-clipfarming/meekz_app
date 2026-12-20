@@ -6,6 +6,7 @@ import '../services/app_providers.dart';
 import '../services/data_deletion_service.dart';
 import '../services/friendly_error.dart';
 import 'meekz_theme.dart';
+import 'shared_widgets.dart';
 
 /// The two ways to remove a child, with honest wording and a confirmation
 /// that names the child:
@@ -88,34 +89,20 @@ Future<bool> deleteChildForever(
     return false;
   }
   final messenger = ScaffoldMessenger.of(context);
-  final navigator = Navigator.of(context, rootNavigator: true);
-  showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => const PopScope(
-      canPop: false,
-      child: AlertDialog(
-        content: Row(
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 20),
-            Expanded(child: Text(ChildDeletionText.deleting)),
-          ],
-        ),
-      ),
-    ),
-  );
   var done = false;
   String? problem;
   try {
-    await ref
-        .read(dataDeletionServiceProvider)
-        .deleteChildPermanently(userId: uid, childId: child.childId);
+    await runWithProgress(
+      context,
+      ChildDeletionText.deleting,
+      () => ref
+          .read(dataDeletionServiceProvider)
+          .deleteChildPermanently(userId: uid, childId: child.childId),
+    );
     done = true;
   } catch (e) {
     problem = '${friendlyErrorMessage(e)} ${ChildDeletionText.unfinished}';
   }
-  navigator.pop(); // the progress dialog
   ref.invalidate(childrenProvider(uid));
   ref.invalidate(deletedChildrenProvider(uid));
   messenger.showSnackBar(SnackBar(

@@ -65,4 +65,5 @@ abstract final class ErrorText {
       'again, and then try once more.';
   static const invalidEmail = 'Please enter a valid email address.';
   static const backHome = 'Back to home';
+  static const tryAgain = 'Try again';
 }

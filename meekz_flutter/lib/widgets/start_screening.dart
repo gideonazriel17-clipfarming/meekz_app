@@ -9,6 +9,7 @@ import '../services/app_providers.dart';
 import '../services/app_router.dart';
 import '../services/friendly_error.dart';
 import 'meekz_theme.dart';
+import 'shared_widgets.dart';
 
 /// Starts a screening for [child], or resumes the one already open.
 /// Completes when the adult comes back from the screening.
@@ -61,18 +62,21 @@ Future<void> startOrResumeScreening(
     if (!confirmed || !context.mounted) {
       return;
     }
-    // The unfinished one is discarded only once the new one is confirmed.
-    if (open != null) {
-      await ref
-          .read(sessionProgressServiceProvider)
-          .discard(userId: uid, sessionId: open.sessionId);
-    }
-    final session = await sessions.startSession(
-      userId: uid,
-      childId: child.childId,
-      language: child.preferredLanguage,
-      consentConfirmed: true,
-    );
+    final session = await runWithProgress(
+        context, StartScreeningText.starting, () async {
+      // The unfinished one is discarded only once the new one is confirmed.
+      if (open != null) {
+        await ref
+            .read(sessionProgressServiceProvider)
+            .discard(userId: uid, sessionId: open.sessionId);
+      }
+      return sessions.startSession(
+        userId: uid,
+        childId: child.childId,
+        language: child.preferredLanguage,
+        consentConfirmed: true,
+      );
+    });
     if (context.mounted) {
       await openAssessment(context, session);
     }
@@ -197,6 +201,7 @@ Future<bool> confirmNewScreening(BuildContext context, String childName) async {
 
 /// Text for starting a screening (gathered here for localisation later).
 abstract final class StartScreeningText {
+  static const starting = 'Starting the screening…';
   static const title = 'Before you start';
   static String intro(String name) =>
       'Please confirm the following before $name begins this screening:';

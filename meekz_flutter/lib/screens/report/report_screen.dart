@@ -89,7 +89,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(body: LoadingBody(message: 'Generating report…'));
+      return const Scaffold(body: LoadingBody(message: 'Generating report…', saving: true));
     }
     if (_error != null) {
       return Scaffold(body: ErrorBody(message: _error!, onRetry: _load));
