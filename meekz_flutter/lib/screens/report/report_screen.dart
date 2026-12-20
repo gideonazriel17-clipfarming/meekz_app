@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../models/app_enums.dart';
 import '../../models/risk_classification.dart';
 import '../../models/result_summary.dart';
+import '../../models/screening_session.dart';
 import '../../services/app_providers.dart';
 import '../../services/friendly_error.dart';
 import '../../services/meekz_exception.dart';
@@ -31,6 +32,7 @@ class ReportScreen extends ConsumerStatefulWidget {
 class _ReportScreenState extends ConsumerState<ReportScreen> {
   RiskClassification? _classification;
   ResultSummary? _summary;
+  ScreeningSession? _session;
   bool _loading = true;
   String? _error;
 
@@ -75,6 +77,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       setState(() {
         _classification = classification;
         _summary = summary;
+        _session = session;
       });
     } catch (e) {
       setState(() => _error = friendlyErrorMessage(e));
@@ -94,6 +97,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
 
     final cls = _classification!;
     final summary = _summary!;
+    final done = _session?.domainsCompleted.length ?? ScreeningDomain.values.length;
 
     return Scaffold(
       backgroundColor: MeekzColors.background,
@@ -108,6 +112,12 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 48),
         children: [
           const SizedBox(height: 20),
+
+          // ── Incomplete screening (ended early) ─────────────────────────
+          if (done < ScreeningDomain.values.length) ...[
+            _IncompleteNotice(done: done),
+            const SizedBox(height: 16),
+          ],
 
           // ── Overall indicator banner ───────────────────────────────────
           _OverallBanner(classification: cls),
@@ -341,4 +351,62 @@ class _DomainBreakdown extends StatelessWidget {
       }).toList(),
     );
   }
+}
+
+/// Shown when the screening was ended before all three activities were
+/// done. The indicators come from the existing rules, which show activities
+/// not done as inconclusive.
+class _IncompleteNotice extends StatelessWidget {
+  const _IncompleteNotice({required this.done});
+  final int done;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: MeekzColors.indicatorNoneBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: MeekzColors.indicatorNone, width: 1.5),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.hourglass_bottom_rounded,
+              color: MeekzColors.indicatorNone),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ReportText.incompleteTitle,
+                  style: GoogleFonts.quicksand(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: MeekzColors.ink),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  ReportText.incompleteMessage(done),
+                  style: GoogleFonts.quicksand(
+                      fontSize: 14, color: MeekzColors.ink, height: 1.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Text added for app completion (gathered here for localisation later).
+abstract final class ReportText {
+  static const incompleteTitle = 'Incomplete screening';
+  static String incompleteMessage(int done) =>
+      'This screening was ended early: only $done of 3 activities '
+      '${done == 1 ? 'was' : 'were'} completed. Activities not completed '
+      'are shown as inconclusive, so this report gives a partial picture '
+      'only.';
 }

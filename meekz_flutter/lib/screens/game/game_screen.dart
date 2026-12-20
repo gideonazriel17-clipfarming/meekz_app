@@ -267,7 +267,11 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   @override
   Widget build(BuildContext context) {
     if (_submitting) {
-      return const Scaffold(body: LoadingBody(message: 'Saving results…'));
+      // Back is ignored while the result is being saved.
+      return const PopScope(
+        canPop: false,
+        child: Scaffold(body: LoadingBody(message: 'Saving results…')),
+      );
     }
 
     if (_saveFailed) {
@@ -307,46 +311,55 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     final audio = ref.read(promptAudioProvider);
     final trials = _trials;
 
-    return Scaffold(
-      backgroundColor: MeekzColors.surface,
-      appBar: AppBar(
+    // Mid-game, the phone's back button asks first, like Exit. Leaving
+    // never saves a partial result: results are saved only when a game
+    // finishes.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _showExitDialog();
+      },
+      child: Scaffold(
         backgroundColor: MeekzColors.surface,
-        title: Row(
-          children: [
-            Text(_domainEmoji, style: const TextStyle(fontSize: 18)),
-            const SizedBox(width: 8),
-            Text(_domainLabel),
+        appBar: AppBar(
+          backgroundColor: MeekzColors.surface,
+          title: Row(
+            children: [
+              Text(_domainEmoji, style: const TextStyle(fontSize: 18)),
+              const SizedBox(width: 8),
+              Text(_domainLabel),
+            ],
+          ),
+          leading: const SizedBox.shrink(),
+          actions: [
+            TextButton(
+              onPressed: () => _showExitDialog(),
+              child: Text('Exit',
+                  style: GoogleFonts.quicksand(color: MeekzColors.muted)),
+            ),
           ],
         ),
-        leading: const SizedBox.shrink(),
-        actions: [
-          TextButton(
-            onPressed: () => _showExitDialog(),
-            child: Text('Exit',
-                style: GoogleFonts.quicksand(color: MeekzColors.muted)),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: trials != null
-            ? GoNoGoGame(
-                trials: trials,
-                text: GoNoGoText.forLanguage(language, startButton: 'Start'),
-                onFinished: _onGoNoGoFinished,
-                onInstructionShown: (key) =>
-                    audio.play(instructionClipId(language, key)),
-              )
-            : TapGameSession(
-                plan: _tapPlan!,
-                text: const TapGameText(
-                  startButton: 'Start',
-                  nextButton: 'Next',
-                  skipButton: 'Skip',
-                  practiceLabel: 'Practice',
+        body: SafeArea(
+          child: trials != null
+              ? GoNoGoGame(
+                  trials: trials,
+                  text: GoNoGoText.forLanguage(language, startButton: 'Start'),
+                  onFinished: _onGoNoGoFinished,
+                  onInstructionShown: (key) =>
+                      audio.play(instructionClipId(language, key)),
+                )
+              : TapGameSession(
+                  plan: _tapPlan!,
+                  text: const TapGameText(
+                    startButton: 'Start',
+                    nextButton: 'Next',
+                    skipButton: 'Skip',
+                    practiceLabel: 'Practice',
+                  ),
+                  audio: audio,
+                  onFinished: _onTapGamesFinished,
                 ),
-                audio: audio,
-                onFinished: _onTapGamesFinished,
-              ),
+        ),
       ),
     );
   }

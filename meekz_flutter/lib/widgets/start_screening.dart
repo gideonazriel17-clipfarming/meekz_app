@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../models/child_profile.dart';
 import '../models/screening_session.dart';
@@ -11,7 +12,8 @@ import 'meekz_theme.dart';
 
 /// Starts a screening for [child], or resumes the one already open.
 ///
-/// - An unfinished screening is resumed instead of starting a second one.
+/// - If a screening is unfinished, the adult chooses: resume it, or
+///   discard it and start a new one (never two open at once).
 /// - A new screening starts only after the adult confirms, each time
 ///   (user decision, 21 Dec 2026), and uses the child's preferred language
 ///   for the games and the report.
@@ -35,12 +37,25 @@ Future<void> startOrResumeScreening(
       return;
     }
     if (open != null) {
-      openAssessment(context, open);
-      return;
+      final choice =
+          await _askResumeOrDiscard(context, child.nameOrNickname, open);
+      if (!context.mounted || choice == null) {
+        return;
+      }
+      if (choice == _OpenChoice.resume) {
+        openAssessment(context, open);
+        return;
+      }
     }
     final confirmed = await confirmNewScreening(context, child.nameOrNickname);
     if (!confirmed || !context.mounted) {
       return;
+    }
+    // The unfinished one is discarded only once the new one is confirmed.
+    if (open != null) {
+      await ref
+          .read(sessionProgressServiceProvider)
+          .discard(userId: uid, sessionId: open.sessionId);
     }
     final session = await sessions.startSession(
       userId: uid,
@@ -63,6 +78,53 @@ void openAssessment(BuildContext context, ScreeningSession session) {
     MeekzRoutes.assessment
         .replaceAll(':childId', session.childId)
         .replaceAll(':sessionId', session.sessionId),
+  );
+}
+
+enum _OpenChoice { resume, discardAndStartNew }
+
+Future<_OpenChoice?> _askResumeOrDiscard(
+  BuildContext context,
+  String childName,
+  ScreeningSession open,
+) {
+  final started = open.startedAt ?? open.createdAt;
+  return showDialog<_OpenChoice>(
+    context: context,
+    builder: (context) => AlertDialog(
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MeekzRadius.xl)),
+      title: const Text(StartScreeningText.openTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(StartScreeningText.openMessage(
+            childName,
+            started == null ? null : DateFormat('d MMM yyyy').format(started),
+            open.domainsCompleted.length,
+          )),
+          const SizedBox(height: 12),
+          const Text(StartScreeningText.discardNote),
+        ],
+      ),
+      actionsOverflowButtonSpacing: 4,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text(StartScreeningText.cancel),
+        ),
+        TextButton(
+          onPressed: () =>
+              Navigator.pop(context, _OpenChoice.discardAndStartNew),
+          child: const Text(StartScreeningText.discardAndNew),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _OpenChoice.resume),
+          child: const Text(StartScreeningText.resume),
+        ),
+      ],
+    ),
   );
 }
 
@@ -136,4 +198,13 @@ abstract final class StartScreeningText {
       ];
   static const cancel = 'Cancel';
   static const confirm = 'I confirm, start';
+
+  static const openTitle = 'Unfinished screening';
+  static String openMessage(String name, String? date, int done) =>
+      '$name has a screening that was started${date == null ? '' : ' on $date'} '
+      'and is not finished ($done of 3 activities done).';
+  static const discardNote = 'If you discard it, the activities already '
+      'played in it will not be used in any report.';
+  static const resume = 'Resume';
+  static const discardAndNew = 'Discard and start new';
 }

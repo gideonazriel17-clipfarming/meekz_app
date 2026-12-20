@@ -65,6 +65,8 @@ void main() {
     final app = await pumpMeekz(tester, fs, location: MeekzRoutes.dashboard);
     await tester.tap(find.text('Start Screening'));
     await settle(tester);
+    await tester.tap(find.text(StartScreeningText.resume));
+    await settle(tester);
     expect(fs.count('screeningSessions'), 1);
     expect(app.path, contains('/sessions/open1/'));
   });
