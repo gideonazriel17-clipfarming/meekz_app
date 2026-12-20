@@ -50,6 +50,8 @@ function encodeFields(doc) {
       fields[key] = {arrayValue: {values: value.map((v) => ({stringValue: v}))}};
     } else if (typeof value === 'boolean') {
       fields[key] = {booleanValue: value};
+    } else if (typeof value === 'number') {
+      fields[key] = Number.isInteger(value) ? {integerValue: String(value)} : {doubleValue: value};
     } else {
       fields[key] = {stringValue: value};
     }
@@ -174,9 +176,14 @@ test('a template summary can still be updated by its owner (unchanged behaviour)
   );
 });
 
-test('summaries can never be deleted, even by their owner', {skip}, async () => {
+// Deletion (app completion, 21 Dec 2026): the owner may delete their own
+// data ("Delete permanently", account deletion); nobody else may.
+test('only the owner can delete a summary', {skip}, async () => {
   assert.equal(await create('resultSummaries', 's1', summary(), 'owner-bypass'), ALLOWED);
-  assert.equal(await remove('resultSummaries', 's1', OWNER), DENIED);
+  assert.equal(await remove('resultSummaries', 's1', STRANGER), DENIED);
+  assert.equal(await remove('resultSummaries', 's1', null), DENIED);
+  assert.equal(await remove('resultSummaries', 's1', OWNER), ALLOWED);
+  assert.equal(await read('resultSummaries', 's1', 'owner-bypass'), 404);
 });
 
 // --- reads ----------------------------------------------------------------
@@ -194,4 +201,54 @@ test('what the Worker relies on: classification reads are owner-only, and a miss
   assert.equal(await read('riskClassifications', 'c1', STRANGER), DENIED);
   // The Worker treats 403 and 404 the same; this records which one Firestore gives.
   assert.equal(await read('riskClassifications', 'does-not-exist', OWNER), DENIED);
+});
+
+// --- deletion of a child's data and of an account ---------------------------
+
+const OWNED = {
+  children: {childId: 'k1', userId: OWNER, nameOrNickname: 'Test', age: 7, preferredLanguage: 'ms', isDeleted: false},
+  screeningSessions: {sessionId: 'k1', userId: OWNER, childId: 'child-1', language: 'ms', status: 'completed', consentConfirmed: true, domainsCompleted: []},
+  gameResults: {resultId: 'k1', userId: OWNER, sessionId: 'session-1', childId: 'child-1', domain: 'literacy'},
+  riskClassifications: classification({classificationId: 'k1'}),
+  resultSummaries: summary({summaryId: 'k1'}),
+};
+
+for (const [collection, doc] of Object.entries(OWNED)) {
+  test(`${collection}: the owner can delete their own document`, {skip}, async () => {
+    assert.equal(await create(collection, 'k1', doc, 'owner-bypass'), ALLOWED);
+    assert.equal(await remove(collection, 'k1', OWNER), ALLOWED);
+    assert.equal(await read(collection, 'k1', 'owner-bypass'), 404);
+  });
+
+  test(`${collection}: another user cannot delete it`, {skip}, async () => {
+    assert.equal(await create(collection, 'k1', doc, 'owner-bypass'), ALLOWED);
+    assert.equal(await remove(collection, 'k1', STRANGER), DENIED);
+    assert.equal(await read(collection, 'k1', 'owner-bypass'), ALLOWED);
+  });
+
+  test(`${collection}: a signed-out caller cannot delete it`, {skip}, async () => {
+    assert.equal(await create(collection, 'k1', doc, 'owner-bypass'), ALLOWED);
+    assert.equal(await remove(collection, 'k1', null), DENIED);
+    assert.equal(await read(collection, 'k1', 'owner-bypass'), ALLOWED);
+  });
+}
+
+test('users: an adult can delete their own profile, and only their own', {skip}, async () => {
+  const profile = {userId: OWNER, name: 'Test', email: 'test@example.test', role: 'parent', consentAccepted: true};
+  assert.equal(await create('users', OWNER, profile, 'owner-bypass'), ALLOWED);
+  assert.equal(await remove('users', OWNER, STRANGER), DENIED);
+  assert.equal(await remove('users', OWNER, null), DENIED);
+  assert.equal(await remove('users', OWNER, OWNER), ALLOWED);
+});
+
+test('children: the owner can mark a child for deletion (deletionPending)', {skip}, async () => {
+  assert.equal(await create('children', 'k1', OWNED.children, 'owner-bypass'), ALLOWED);
+  const marked = {...OWNED.children, isDeleted: true, deletionPending: true};
+  assert.equal(await replace('children', 'k1', marked, STRANGER), DENIED);
+  assert.equal(await replace('children', 'k1', marked, OWNER), ALLOWED);
+});
+
+test('gameResults still cannot be edited, even by their owner', {skip}, async () => {
+  assert.equal(await create('gameResults', 'k1', OWNED.gameResults, 'owner-bypass'), ALLOWED);
+  assert.equal(await replace('gameResults', 'k1', {...OWNED.gameResults, domain: 'numeracy'}, OWNER), DENIED);
 });
