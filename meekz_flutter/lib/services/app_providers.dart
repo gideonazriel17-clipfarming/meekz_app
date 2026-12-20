@@ -1,23 +1,52 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../classification/risk_classification_service.dart';
 import '../models/adult_user_profile.dart';
 import '../models/app_enums.dart';
 import '../models/child_profile.dart';
 import 'auth_service.dart';
 import 'child_profile_service.dart';
+import 'game_result_service.dart';
+import 'result_summary_service.dart';
+import 'screening_session_service.dart';
+import 'session_progress_service.dart';
 import 'user_service.dart';
 
+// ─── Database ───────────────────────────────────────────────────────────────
+// Every service below reads Firestore through this provider, so widget tests
+// can swap in an in-memory stand-in. The app always uses the real database.
+final firestoreProvider =
+    Provider<FirebaseFirestore>((ref) => FirebaseFirestore.instance);
+
 // ─── Service providers ──────────────────────────────────────────────────────
-final authServiceProvider = Provider<AuthService>((ref) => AuthService());
-final userServiceProvider = Provider<UserService>((ref) => UserService());
-final childProfileServiceProvider =
-    Provider<ChildProfileService>((ref) => ChildProfileService());
+final authServiceProvider = Provider<AuthService>(
+    (ref) => AuthService(userService: ref.watch(userServiceProvider)));
+final userServiceProvider = Provider<UserService>(
+    (ref) => UserService(firestore: ref.watch(firestoreProvider)));
+final childProfileServiceProvider = Provider<ChildProfileService>(
+    (ref) => ChildProfileService(firestore: ref.watch(firestoreProvider)));
+final screeningSessionServiceProvider = Provider<ScreeningSessionService>(
+    (ref) => ScreeningSessionService(firestore: ref.watch(firestoreProvider)));
+final gameResultServiceProvider = Provider<GameResultService>(
+    (ref) => GameResultService(firestore: ref.watch(firestoreProvider)));
+final riskClassificationServiceProvider = Provider<RiskClassificationService>(
+    (ref) =>
+        RiskClassificationService(firestore: ref.watch(firestoreProvider)));
+final resultSummaryServiceProvider = Provider<ResultSummaryService>(
+    (ref) => ResultSummaryService(firestore: ref.watch(firestoreProvider)));
+final sessionProgressServiceProvider = Provider<SessionProgressService>(
+    (ref) => SessionProgressService(firestore: ref.watch(firestoreProvider)));
 
 // ─── Auth state ─────────────────────────────────────────────────────────────
 final authStateProvider = StreamProvider<User?>((ref) {
   return ref.watch(authServiceProvider).authStateChanges();
 });
+
+/// The signed-in adult's user id, or null when signed out.
+final currentUidProvider = Provider<String?>(
+    (ref) => ref.watch(authStateProvider).valueOrNull?.uid);
 
 // ─── Current user profile ───────────────────────────────────────────────────
 final userProfileProvider =

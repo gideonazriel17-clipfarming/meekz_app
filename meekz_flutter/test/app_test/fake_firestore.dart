@@ -11,7 +11,6 @@
 // ignore_for_file: subtype_of_sealed_class
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_core/firebase_core.dart';
 
 typedef Doc = Map<String, dynamic>;
 
@@ -26,6 +25,16 @@ class FakeFirestore implements FirebaseFirestore {
   /// If set, the write after this many more successful writes fails with
   /// `unavailable`, as if the phone went offline or the app closed.
   int? failAfterWrites;
+
+  /// If set, every read throws this (for example, no connection).
+  Object? failReads;
+
+  void _read() {
+    final error = failReads;
+    if (error != null) {
+      throw error;
+    }
+  }
 
   Map<String, Doc> table(String collection) =>
       _tables.putIfAbsent(collection, () => {});
@@ -117,8 +126,13 @@ class _FakeQuery implements Query<Doc> {
         isNull != null) {
       throw UnsupportedError('FakeFirestore supports equality filters only');
     }
-    return _FakeQuery(fs, collectionPath,
-        [...filters, _Filter(field as String, isEqualTo)], order, descending, max);
+    return _FakeQuery(
+        fs,
+        collectionPath,
+        [...filters, _Filter(field as String, isEqualTo)],
+        order,
+        descending,
+        max);
   }
 
   @override
@@ -131,16 +145,19 @@ class _FakeQuery implements Query<Doc> {
 
   @override
   Future<QuerySnapshot<Doc>> get([GetOptions? options]) async {
-    var rows = fs.table(collectionPath).entries.where((e) =>
-        filters.every((f) => e.value[f.field] == f.value)).toList();
+    fs._read();
+    var rows = fs
+        .table(collectionPath)
+        .entries
+        .where((e) => filters.every((f) => e.value[f.field] == f.value))
+        .toList();
     final field = order;
     if (field != null) {
       rows.sort((a, b) {
         final x = a.value[field] as Comparable?;
         final y = b.value[field] as Comparable?;
-        final c = x == null
-            ? (y == null ? 0 : -1)
-            : (y == null ? 1 : x.compareTo(y));
+        final c =
+            x == null ? (y == null ? 0 : -1) : (y == null ? 1 : x.compareTo(y));
         return descending ? -c : c;
       });
     }
@@ -159,7 +176,7 @@ class _FakeQuery implements Query<Doc> {
 }
 
 class _FakeCollection extends _FakeQuery implements CollectionReference<Doc> {
-  _FakeCollection(FakeFirestore fs, String path) : super(fs, path);
+  _FakeCollection(super.fs, super.collectionPath);
 
   @override
   String get id => collectionPath;
@@ -188,6 +205,7 @@ class _FakeDocRef implements DocumentReference<Doc> {
 
   @override
   Future<DocumentSnapshot<Doc>> get([GetOptions? options]) async {
+    fs._read();
     final data = _table[id];
     return _FakeDocSnapshot(this, data == null ? null : Map.of(data));
   }
@@ -200,9 +218,8 @@ class _FakeDocRef implements DocumentReference<Doc> {
 
   void _applySet(Doc data, [SetOptions? options]) {
     final resolved = fs._resolve(data);
-    _table[id] = options?.merge == true
-        ? {...?_table[id], ...resolved}
-        : resolved;
+    _table[id] =
+        options?.merge == true ? {...?_table[id], ...resolved} : resolved;
   }
 
   @override
