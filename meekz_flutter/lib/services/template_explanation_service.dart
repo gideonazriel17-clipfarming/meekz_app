@@ -164,7 +164,7 @@ class TemplateExplanationService {
           IndicatorLevel.low =>
             'Continue everyday learning activities and monitor progress over time.',
           IndicatorLevel.moderate =>
-            'Discuss these indicators with a parent, teacher, school counselor, or educational support personnel.',
+            'Discuss these indicators with a parent, teacher, school counsellor, or educational support personnel.',
           IndicatorLevel.high =>
             'Consider further observation and guidance from a qualified professional if concerns continue.',
           IndicatorLevel.inconclusive =>
