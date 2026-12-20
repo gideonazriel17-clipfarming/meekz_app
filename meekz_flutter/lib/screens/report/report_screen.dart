@@ -7,9 +7,9 @@ import 'package:intl/intl.dart';
 import '../../models/app_enums.dart';
 import '../../models/risk_classification.dart';
 import '../../models/result_summary.dart';
-import '../../services/result_summary_service.dart';
-import '../../classification/risk_classification_service.dart';
 import '../../services/app_providers.dart';
+import '../../services/friendly_error.dart';
+import '../../services/meekz_exception.dart';
 import '../../services/app_router.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
@@ -46,30 +46,30 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       _error = null;
     });
     try {
-      final uid = ref.read(authStateProvider).valueOrNull?.uid;
-      if (uid == null) throw Exception('Not signed in');
-      final lang = ref.read(selectedLanguageProvider);
+      final uid = ref.read(currentUidProvider);
+      if (uid == null) throw const MeekzException(ErrorText.noAccess);
 
-      // Get or generate classification
-      var classification = await RiskClassificationService()
-          .getClassificationForSession(
-              userId: uid, sessionId: widget.sessionId);
+      // The report is written in the screening's language (the child's
+      // preferred language when it started), not the app's language.
+      final session = await ref
+          .read(screeningSessionServiceProvider)
+          .getSession(userId: uid, sessionId: widget.sessionId);
 
-      classification ??=
-          await RiskClassificationService().generateClassification(
-        userId: uid,
-        sessionId: widget.sessionId,
-      );
+      // The session's one classification (made now for older sessions).
+      final classification = await ref
+          .read(sessionProgressServiceProvider)
+          .ensureClassification(userId: uid, sessionId: widget.sessionId);
 
       // Get or generate the summary (AI explanation, with template fallback)
-      var summary = await ResultSummaryService()
-          .getSummaryForSession(userId: uid, sessionId: widget.sessionId);
+      final summaries = ref.read(resultSummaryServiceProvider);
+      var summary = await summaries.getSummaryForSession(
+          userId: uid, sessionId: widget.sessionId);
 
-      summary ??= await ResultSummaryService().generateSummary(
+      summary ??= await summaries.generateSummary(
         userId: uid,
         sessionId: widget.sessionId,
         classificationId: classification.classificationId,
-        language: lang,
+        language: session.language,
       );
 
       setState(() {
@@ -77,7 +77,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
         _summary = summary;
       });
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = friendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
