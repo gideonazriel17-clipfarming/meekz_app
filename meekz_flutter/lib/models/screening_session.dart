@@ -26,6 +26,11 @@ class ScreeningSession {
   final List<ScreeningDomain> domainsCompleted;
   final DateTime? createdAt;
 
+  /// Still being played: not yet finished or discarded.
+  bool get isOpen =>
+      status == ScreeningSessionStatus.notStarted ||
+      status == ScreeningSessionStatus.inProgress;
+
   factory ScreeningSession.fromFirestore(Map<String, dynamic> data) {
     return ScreeningSession(
       sessionId: data['sessionId'] as String,
