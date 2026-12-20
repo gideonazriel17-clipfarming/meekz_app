@@ -4,8 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/app_enums.dart';
-import '../../services/child_profile_service.dart';
 import '../../services/app_providers.dart';
+import '../../services/friendly_error.dart';
+import '../../services/meekz_exception.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 
@@ -49,9 +50,9 @@ class _ChildProfileFormScreenState
   Future<void> _loadChild() async {
     setState(() => _loading = true);
     try {
-      final uid = ref.read(authStateProvider).valueOrNull?.uid;
+      final uid = ref.read(currentUidProvider);
       if (uid == null) return;
-      final child = await ChildProfileService().getChildProfile(
+      final child = await ref.read(childProfileServiceProvider).getChildProfile(
         userId: uid,
         childId: widget.childId!,
       );
@@ -61,7 +62,7 @@ class _ChildProfileFormScreenState
       _selectedLanguage = child.preferredLanguage;
       _schoolCtrl.text = child.schoolYear ?? '';
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = friendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -80,10 +81,10 @@ class _ChildProfileFormScreenState
     });
 
     try {
-      final uid = ref.read(authStateProvider).valueOrNull?.uid;
-      if (uid == null) throw Exception('Not signed in');
+      final uid = ref.read(currentUidProvider);
+      if (uid == null) throw const MeekzException(ErrorText.noAccess);
 
-      final service = ChildProfileService();
+      final service = ref.read(childProfileServiceProvider);
 
       if (_isEditing) {
         await service.updateChildProfile(
@@ -109,7 +110,7 @@ class _ChildProfileFormScreenState
       ref.invalidate(childrenProvider(uid));
       if (mounted) context.pop();
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = friendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -121,10 +122,10 @@ class _ChildProfileFormScreenState
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MeekzRadius.xl)),
-        title: Text('Delete profile?',
+        title: Text(ChildFormText.binTitle,
             style: GoogleFonts.quicksand(fontWeight: FontWeight.w800)),
         content: Text(
-          'Are you sure you want to delete this child profile? This action is permanent and all screening progress will be lost.',
+          ChildFormText.binMessage(_nameCtrl.text.trim()),
           style: GoogleFonts.quicksand(fontSize: 14),
         ),
         actions: [
@@ -134,7 +135,8 @@ class _ChildProfileFormScreenState
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Delete', style: TextStyle(color: MeekzColors.danger)),
+            child: Text(ChildFormText.binConfirm,
+                style: TextStyle(color: MeekzColors.danger)),
           ),
         ],
       ),
@@ -152,20 +154,21 @@ class _ChildProfileFormScreenState
     });
 
     try {
-      final uid = ref.read(authStateProvider).valueOrNull?.uid;
-      if (uid == null) throw Exception('Not signed in');
+      final uid = ref.read(currentUidProvider);
+      if (uid == null) throw const MeekzException(ErrorText.noAccess);
 
-      await ChildProfileService().softDeleteChildProfile(
+      await ref.read(childProfileServiceProvider).softDeleteChildProfile(
         userId: uid,
         childId: widget.childId!,
       );
 
       ref.invalidate(childrenProvider(uid));
+      ref.invalidate(deletedChildrenProvider(uid));
       if (mounted) {
         context.pop();
       }
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = friendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -321,7 +324,7 @@ class _ChildProfileFormScreenState
                   if (_isEditing) ...[
                     const SizedBox(height: 14),
                     MeekzButton(
-                      label: 'Delete Profile',
+                      label: ChildFormText.binConfirm,
                       variant: MeekzButtonVariant.danger,
                       onPressed: () => _confirmDelete(context),
                       isLoading: _loading,
@@ -573,4 +576,14 @@ class _ErrorBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Text added for app completion (gathered here for localisation later).
+abstract final class ChildFormText {
+  static const binTitle = 'Move to Recycle Bin?';
+  static String binMessage(String name) =>
+      '${name.isEmpty ? 'This profile' : name} will be moved to the Recycle '
+      'Bin with all screening results. You can restore it from the Recycle '
+      'Bin on the home screen.';
+  static const binConfirm = 'Move to Recycle Bin';
 }
