@@ -2,7 +2,34 @@
 
 Written 16 December 2026 from a long planning-and-build conversation in Claude chat. The user (Giddy) will continue the work with you in Claude Code. Read this whole file, then read `AGENTS.md` in the repo (it is authoritative and overrides anything here if they conflict), then follow section 12.
 
-## 0. Status update (17 December 2026, Claude Code) — read this first
+## 0a. Status update (21 December 2026, Claude Code): app completion — read this first
+
+Branch **`feature/app-completion`** (worktree `D:\studies related\Meekz\meekz_complete\meekz_flutter`), started from `feature/tap-target-games` at 862bdf4. Pushed to GitHub as a backup only. **Not merged into `develop`**: the user merges only after the phone test passes. Firestore rule changes on this branch are **not deployed** yet (deploy only with the user's approval, then the phone test).
+
+**What it adds (functionality only; UI polish comes later):**
+- **Sessions (Phase A):** one classification per session, made when all three activities are saved (or on "End early", which needs at least one); no Redo; a saved game result is the source of truth for "done"; a game result is never saved twice on retry; the report and games use the session's language (the child's preferred language); a confirmation by the adult before each new screening; Resume or Discard an unfinished screening; an "Incomplete screening" notice on reports ended early; the back button asks before leaving a game.
+- **History (Phase 3, 2):** a child's screen (tap the card) with "Last screened: [date]. Start a new screening", the screening history (completed, ended early, not finished, discarded), past reports, and "Compare two screenings" (neutral "changed from a to b" / "stayed a" lines, referral guidance prompts from the later screening, disclaimer).
+- **Deletion (Phase 1):** "More options" on the child's screen: Move to Recycle Bin (kept, restorable for 30 days) and Delete permanently (the child plus all screeningSessions, gameResults, riskClassifications, resultSummaries; cannot be undone). Confirmations name the child. Client-side batches of at most 450; the child is marked `deletionPending` first and deleted last, so an interrupted deletion can always be finished (from the Recycle Bin, which also deletes profiles 30 days after they were binned).
+- **Account and consent (Phase 4):** Account screen (edit name and role, password reset email, consent status, withdraw consent with an option to delete all data, give consent again after ticking the statement, privacy page, sign out, delete account and all data after re-entering the password). Withdrawn consent blocks starting, resuming and playing screenings; saved results stay viewable. A missing profile sends the adult to the consent screen (consent is never recorded automatically). Privacy and about page (readable signed out). "Forgot password?" on sign-in.
+- **Finishing (Phase 5):** "counsellor" in the English Dart template; calm error messages everywhere with "Try again"; spinners explain a slow connection after 8 seconds (saves say Meekz finishes by itself, so the adult does not start twice); disclaimer on every screen that shows indicators; a calm "page not found".
+
+**Firestore rules on this branch (not deployed):** `allow delete: if isOwner(resource.data.userId)` on children, screeningSessions, gameResults, riskClassifications and resultSummaries; `allow delete: if isOwner(userId)` on users. Everything else unchanged (gameResults still cannot be edited). No index changes. Emulator: 30/30 rules tests pass (`demo-meekz`). Deploy command (user, after approval): `firebase deploy --only firestore:rules,firestore:indexes --project fyp1-80266`.
+
+**Decisions recorded (21 Dec):** B1 one classification per session (only `getClassificationForSession` in `lib/classification/` changed, to read newest first; scoring untouched); B2 Redo removed; B3 child's preferred language for games and report; B5 missing profile → consent screen; B10 per-session confirmation; tests use hand-written fakes (no new packages) in the new `test/app_test/` folder (line added to AGENTS.md); "Screen again" shows the last date only, no rescreen-interval advice; withdraw consent blocks new screenings and offers to delete all data; export: not now; old test data: clear later with the new delete feature.
+
+**Limitations (documented, approved for the prototype):**
+- The 30-day Recycle Bin clean-up runs in the app when the Recycle Bin is opened, not on a server schedule (Spark plan: no Cloud Functions).
+- Consent is enforced in the app only, not in the Firestore rules.
+- Deletion runs on the phone; if it stops half-way, the marked profile stays until the adult opens the Recycle Bin or presses Delete permanently again.
+- Offline, Firestore holds saves until the connection returns; the app explains this rather than failing.
+- If account deletion stops after the profile is removed but before the sign-in is deleted, signing in again shows the consent screen; "Delete account" can then be repeated.
+- New user-facing text is English only (UI localisation not done). It is kept in one place per screen: `AccountText`, `AssessmentText`, `ChildDeletionText`, `ChildDetailText`, `CompareText`, `ConsentGateText`, `ConsentText`, `DashboardText`, `DeletionText`, `ErrorText`, `ForgotPasswordText`, `GameText`, `LoadingText`, `PrivacyText`, `ProgressText`, `ReportText`, `StartScreeningText`.
+
+**Results (21 Dec):** `flutter test` 475 passed (baseline 352); `flutter analyze` 33 infos, all the `material.dart` deprecation notice (19 before; one per new file that imports material); Node 106 passed, 0 failed, 30 skipped (the rules tests, which need the emulator); rules tests in the emulator 30/30; debug APK builds. Each phase was mutation-checked (deliberately broken code made the tests fail).
+
+**Open items:** the user approves the privacy page text; rules deploy (user); phone test (user); then merge into `develop` (only after the user reports the phone test passed); UI design and localisation; `ms` and `zh` text review.
+
+## 0. Status update (17 December 2026, Claude Code)
 
 **Change of plan:** the user is **not** upgrading Firebase to Blaze. Cloud Functions are not deployed. The AI explanation moved to a **Cloudflare Worker** (free plan) in `explanation_worker/`. Sections 4 and 7 below are **superseded** by sections 4b and 7b. `AGENTS.md` was updated (approved lines only) to route AI calls through the Worker.
 
@@ -195,10 +222,10 @@ Proposed design (full spec: "Meekz Game Content Specification (Draft v0.1)", a C
 ## 9. Other pending work (in rough priority order)
 
 1. UI localisation (ms, en, zh), including the required disclaimer (currently English only in the Dart code; the JS templates already have all three).
-2. Data deletion path and consent flow (every collection currently has `allow delete: if false`; consider a Cloud Function for real deletion).
-3. Fix `getSummaryForSession` (it takes the first match with no ordering, so after regenerating a summary an older one can show); needs an `orderBy createdAt desc` and a Firestore composite index.
+2. ~~Data deletion path and consent flow~~: done on `feature/app-completion` (client-side, see 0a); rules not yet deployed.
+3. ~~Fix `getSummaryForSession`~~ (done on `feature/app-completion`: newest first, sorted in the app, so no composite index is needed). Original note: it takes the first match with no ordering, so after regenerating a summary an older one can show); needs an `orderBy createdAt desc` and a Firestore composite index.
 4. Replace `'r'`-stripping in repeated-item IDs (`replaceAll('r','')`) with explicit pair IDs when the game screen is reworked. (Done in `lib/game_content/session_scheduler.dart` via `pairId`; `game_screen.dart` still uses the old trick until it is wired up.)
-5. Dart template text still says "counselor" (should be "counsellor") and `TemplateExplanationService` is English-only for the disclaimer; fix with the user's permission.
+5. ~~Dart template text still says "counselor"~~ (fixed on `feature/app-completion`; stored role value `school_counselor` unchanged). Still open: and `TemplateExplanationService` is English-only for the disclaimer; fix with the user's permission.
 6. UAT support: usability questionnaire (SUS-style), completion rate and time on task, optional test-retest and optional descriptive teacher-agreement check (sample too small for sensitivity or specificity; the report must say so).
 7. Report support: Chapter 2 (new literature), Chapter 3 (a new design iteration), Chapter 4 (revised modules and screenshots), Chapter 5 (limitations).
 
