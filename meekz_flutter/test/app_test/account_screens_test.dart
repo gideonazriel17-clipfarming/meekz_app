@@ -217,6 +217,21 @@ void main() {
     expect(stored, isNot(contains('while signed in')));
   });
 
+  test('privacy text: the written explanation (approved wording, 22 Dec 2026)', () {
+    expect(
+        PrivacyText.sections['The written explanation'],
+        'To write a plain-language explanation for each area, Meekz sends '
+        'only the indicator levels, the reliability level, counts from the '
+        'activities (for example how many answers were correct, skipped or '
+        'slow, and how many stars were tapped) and the report language, '
+        'through Meekz\'s own server, to an AI service. The child\'s name, '
+        'age and school and your details are never sent. The AI only '
+        'explains the result; it does not decide it. If the AI is not '
+        'available, the report shows "Explanation unavailable" and you can '
+        'try again; the indicators and referral guidance prompts are always '
+        'shown.');
+  });
+
   group('forgot password (sign-in screen)', () {
     testWidgets('sends a reset link to the email typed', (tester) async {
       final app =

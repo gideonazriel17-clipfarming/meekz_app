@@ -65,13 +65,16 @@ abstract final class PrivacyText {
     'Where it is stored': 'In Google Firebase (Cloud Firestore), linked to '
         'your account. In the app, only you can see or change it. The '
         'project developer can access the database to maintain it.',
-    'The written explanation': 'To write a plain-language explanation, '
-        'Meekz sends only the indicator levels, the reliability level, '
-        'short observations from the activities and the report language, '
-        'through Meekz\'s own server, to an AI service. The child\'s name, '
-        'age and school and your details are never sent. The AI only '
-        'explains the result; it does not decide it. If the AI is not '
-        'available, a prepared explanation is used instead.',
+    'The written explanation': 'To write a plain-language explanation '
+        'for each area, Meekz sends only the indicator levels, the '
+        'reliability level, counts from the activities (for example how '
+        'many answers were correct, skipped or slow, and how many stars '
+        'were tapped) and the report language, through Meekz\'s own '
+        'server, to an AI service. The child\'s name, age and school and '
+        'your details are never sent. The AI only explains the result; it '
+        'does not decide it. If the AI is not available, the report shows '
+        '"Explanation unavailable" and you can try again; the indicators '
+        'and referral guidance prompts are always shown.',
     'How long it is kept': 'Until you delete it. A child profile moved to '
         'the Recycle Bin is deleted permanently '
         '${DataDeletionService.recycleBinDays} days later; Meekz does this '
