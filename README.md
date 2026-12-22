@@ -119,4 +119,5 @@ Key checks were also broken on purpose to confirm the tests catch real faults.
 
 - **Author:** Gideon Azriel anak Gandy
 - **Programme:** Bachelor of Computer Science (Hons), School of Computing and Creative Media, University of Technology Sarawak
-- **Supervisors:** Mdm Eileen (FYP1), Dr Michael (FYP2)
+- **Supervisor:** Sir Abdul Wahab
+- **Examiner:** Dr Siew Ping Yiiong
