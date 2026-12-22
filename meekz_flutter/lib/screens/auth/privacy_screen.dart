@@ -63,7 +63,8 @@ abstract final class PrivacyText {
         'the indicators worked out from them, and the written '
         'explanation.',
     'Where it is stored': 'In Google Firebase (Cloud Firestore), linked to '
-        'your account. Only you can see or change it, while signed in.',
+        'your account. In the app, only you can see or change it. The '
+        'project developer can access the database to maintain it.',
     'The written explanation': 'To write a plain-language explanation, '
         'Meekz sends only the indicator levels, the reliability level, '
         'short observations from the activities and the report language, '

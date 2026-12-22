@@ -209,6 +209,14 @@ void main() {
     });
   });
 
+  test('privacy text: who can see the data (approved wording, 22 Dec 2026)', () {
+    final stored = PrivacyText.sections['Where it is stored']!;
+    expect(stored, contains('In the app, only you can see or change it.'));
+    expect(stored,
+        contains('The project developer can access the database to maintain it.'));
+    expect(stored, isNot(contains('while signed in')));
+  });
+
   group('forgot password (sign-in screen)', () {
     testWidgets('sends a reset link to the email typed', (tester) async {
       final app =
