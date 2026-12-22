@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/app_enums.dart';
+import '../models/result_summary.dart';
 import 'meekz_exception.dart';
 
 /// Sends the request body to the explanation Worker with the caller's
@@ -21,21 +22,25 @@ typedef ExplanationTransport = Future<Object?> Function(
 /// signed in. Injected in tests.
 typedef IdTokenProvider = Future<String?> Function();
 
-/// What the explanation Worker returns.
+/// What the explanation Worker returns after a valid AI explanation.
 ///
-/// [generatedBy] is [SummaryGenerator.ai] when the AI wrote the explanation
-/// (after the Worker's safety filter) and [SummaryGenerator.template] when the
-/// Worker used its fallback template. The Worker saves nothing: the app writes
-/// the summary to Firestore as the owner.
+/// [sections] are the AI's three domain sections (after the Worker's 8
+/// checks); [explanationText] is the same text joined, for older readers.
+/// The referral guidance and disclaimer are the Worker's fixed templates.
+/// There is no template explanation: when the AI fails, the Worker answers
+/// with an error and [AiExplanationClient.generate] throws. The Worker saves
+/// nothing: the app writes the summary to Firestore as the owner.
 class AiExplanationResult {
   const AiExplanationResult({
     required this.generatedBy,
+    required this.sections,
     required this.explanationText,
     required this.recommendationText,
     required this.disclaimer,
   });
 
   final SummaryGenerator generatedBy;
+  final DomainExplanations sections;
   final String explanationText;
   final String recommendationText;
   final String disclaimer;
@@ -44,14 +49,15 @@ class AiExplanationResult {
 /// Thin client for the Cloudflare explanation Worker
 /// (`explanation_worker/`).
 ///
-/// It only ever sends a classification ID and a language, plus the user's
-/// Firebase ID token so the Worker can check who is asking. The Worker reads
-/// the result itself, so no child, school or answer data leaves the device
-/// through this call. The AI key lives only in the Worker.
+/// It only ever sends a classification ID, a session ID and a language, plus
+/// the user's Firebase ID token so the Worker can check who is asking. The
+/// Worker reads the result itself, so no child, school or answer data leaves
+/// the device through this call. The AI key lives only in the Worker.
 ///
 /// Every failure (not configured, not signed in, timeout, network, server
-/// error, malformed answer) is thrown as a [MeekzException] so the caller can
-/// fall back to the local template.
+/// error, "explanation unavailable", malformed answer) is thrown as a
+/// [MeekzException] so the report can show "Explanation unavailable" and
+/// "Try again".
 class AiExplanationClient {
   AiExplanationClient({
     ExplanationTransport? transport,
@@ -62,13 +68,14 @@ class AiExplanationClient {
         _idTokenProvider = idTokenProvider,
         _endpoint = endpoint ?? configuredEndpoint;
 
-  /// The AI must answer within this time or the template is used instead.
+  /// The Worker must answer within this time, or the report shows
+  /// "Explanation unavailable".
   static const Duration defaultTimeout = Duration(seconds: 8);
 
   /// The Worker address, set at build time with
   /// `--dart-define=MEEKZ_EXPLANATION_URL=https://...workers.dev`.
-  /// It is not a secret. Empty means "not configured": the app then always
-  /// uses the local template.
+  /// It is not a secret. Empty means "not configured": the report then shows
+  /// "Explanation unavailable".
   static const String endpointSetting = String.fromEnvironment(
     'MEEKZ_EXPLANATION_URL',
   );
@@ -88,12 +95,14 @@ class AiExplanationClient {
 
   Future<AiExplanationResult> generate({
     required String classificationId,
+    String? sessionId,
     LanguageCode language = LanguageCode.en,
   }) async {
     final Object? raw;
     try {
       raw = await _request(<String, Object?>{
         'classificationId': classificationId,
+        if (sessionId != null) 'sessionId': sessionId,
         'language': language.value,
       }).timeout(timeout);
     } on TimeoutException {
@@ -169,8 +178,8 @@ class AiExplanationClient {
 
   /// Turns the Worker's JSON answer into an [AiExplanationResult].
   ///
-  /// Throws a [MeekzException] if any field is missing or not text, or if
-  /// `generatedBy` is not 'ai' or 'template'.
+  /// Throws a [MeekzException] if any field is missing or not text, if the
+  /// three sections are not all there, or if `generatedBy` is not 'ai'.
   static AiExplanationResult parse(Object? raw) {
     if (raw is! Map) {
       throw const MeekzException(
@@ -189,16 +198,21 @@ class AiExplanationClient {
       return value;
     }
 
-    final generatedBy = switch (field('generatedBy')) {
-      'ai' => SummaryGenerator.ai,
-      'template' => SummaryGenerator.template,
-      _ => throw const MeekzException(
-          'The explanation service returned an unexpected response.',
-        ),
-    };
+    if (field('generatedBy') != 'ai') {
+      throw const MeekzException(
+        'The explanation service returned an unexpected response.',
+      );
+    }
+    final sections = DomainExplanations.fromMap(map['sections']);
+    if (sections == null) {
+      throw const MeekzException(
+        'The explanation service returned an incomplete response.',
+      );
+    }
 
     return AiExplanationResult(
-      generatedBy: generatedBy,
+      generatedBy: SummaryGenerator.ai,
+      sections: sections,
       explanationText: field('explanationText'),
       recommendationText: field('recommendationText'),
       disclaimer: field('disclaimer'),

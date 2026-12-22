@@ -26,6 +26,97 @@ class ResultSummaryService {
   CollectionReference<Map<String, dynamic>> get _summaries =>
       _firestore.collection(FirestorePaths.resultSummaries);
 
+  /// The one summary ID for an AI explanation of [classificationId]. Saving
+  /// under a fixed ID means a retry can never create a second summary, and
+  /// the Firestore rules refuse to overwrite an AI summary.
+  static String aiSummaryId(String classificationId) => 'ai_$classificationId';
+
+  /// The AI summary the report shows for this session, or null if a new AI
+  /// explanation must be requested.
+  ///
+  /// - Template and rule-based summaries are never shown (decision of
+  ///   22 Dec 2026: replace them with a new AI request).
+  /// - A new summary must be for [classificationId]; one for an earlier
+  ///   classification of the session is out of date.
+  /// - An older AI summary (one explanation, no classificationId) is shown as
+  ///   it is.
+  Future<ResultSummary?> getAiSummary({
+    required String userId,
+    required String sessionId,
+    required String classificationId,
+  }) async {
+    final snapshot = await _summaries
+        .where('userId', isEqualTo: userId)
+        .where('sessionId', isEqualTo: sessionId)
+        .get();
+    final shown = snapshot.docs
+        .map((doc) => ResultSummary.fromFirestore(doc.data()))
+        .where((s) =>
+            s.generatedBy == SummaryGenerator.ai &&
+            (s.classificationId == null ||
+                s.classificationId == classificationId))
+        .toList()
+      ..sort(_newestFirst);
+    return shown.isEmpty ? null : shown.first;
+  }
+
+  /// Asks the explanation Worker for the per-domain AI explanation, saves it
+  /// as the owner under [aiSummaryId] and returns it.
+  ///
+  /// Nothing is saved unless a valid AI explanation arrives. Any failure (not
+  /// configured, timeout, "explanation unavailable", a section failing the
+  /// app's own safety check, the save being refused) is thrown as a
+  /// [MeekzException]: the report then shows "Explanation unavailable" and
+  /// "Try again". There is no template explanation.
+  Future<ResultSummary> generateAiSummary({
+    required String userId,
+    required String sessionId,
+    required String classificationId,
+    LanguageCode language = LanguageCode.en,
+  }) async {
+    final classification = await _getClassification(
+      userId: userId,
+      classificationId: classificationId,
+    );
+    final doc = _summaries.doc(aiSummaryId(classificationId));
+    final existing = await doc.get();
+    if (existing.exists && existing.data() != null) {
+      // Saved by an earlier attempt: never ask the Worker twice.
+      return ResultSummary.fromFirestore(existing.data()!);
+    }
+
+    final result = await _aiExplanationClient.generate(
+      classificationId: classificationId,
+      sessionId: sessionId,
+      language: language,
+    );
+    // Second, local check on every AI section (the Worker has already run
+    // the full safety filter). Guidance and disclaimer are templates.
+    for (final section in result.sections.toMap().values) {
+      assertSafeText(section);
+    }
+
+    try {
+      await doc.set({
+        ...buildSummaryDocument(
+          userId: userId,
+          sessionId: sessionId,
+          childId: classification.childId,
+          classificationId: classificationId,
+          result: result,
+        ),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException {
+      throw const MeekzException('The explanation could not be saved.');
+    }
+    final snapshot = await doc.get();
+    return ResultSummary.fromFirestore(snapshot.data()!);
+  }
+
+  /// NOT USED by the report since 22 Dec 2026 (no template explanations);
+  /// kept until the phone test passes, then deleted in its own commit.
+  ///
   /// Asks the explanation Worker for a summary, saves it as the owner and
   /// returns it.
   ///
@@ -43,31 +134,12 @@ class ResultSummaryService {
     LanguageCode language = LanguageCode.en,
   }) async {
     try {
-      final classification = await _getClassification(
+      return await generateAiSummary(
         userId: userId,
-        classificationId: classificationId,
-      );
-      final result = await _aiExplanationClient.generate(
+        sessionId: sessionId,
         classificationId: classificationId,
         language: language,
       );
-      // Second, local check on the AI-written text (the Worker has already
-      // run the full safety filter). Guidance and disclaimer are templates.
-      assertSafeText(result.explanationText);
-
-      final doc = _summaries.doc();
-      await doc.set({
-        ...buildSummaryDocument(
-          summaryId: doc.id,
-          userId: userId,
-          sessionId: sessionId,
-          childId: classification.childId,
-          result: result,
-        ),
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-      final snapshot = await doc.get();
-      return ResultSummary.fromFirestore(snapshot.data()!);
     } catch (_) {
       // Fall through to the local template below.
     }
@@ -80,6 +152,7 @@ class ResultSummaryService {
     );
   }
 
+  /// NOT USED by the report since 22 Dec 2026; deleted after the phone test.
   Future<ResultSummary> generateTemplateSummary({
     required String userId,
     required String sessionId,
@@ -131,17 +204,20 @@ class ResultSummaryService {
     final summaries = snapshot.docs
         .map((doc) => ResultSummary.fromFirestore(doc.data()))
         .toList()
-      ..sort((a, b) {
-        final x = a.createdAt;
-        final y = b.createdAt;
-        if (x == null || y == null) {
-          return x == y ? 0 : (x == null ? -1 : 1);
-        }
-        return y.compareTo(x);
-      });
+      ..sort(_newestFirst);
     return summaries.first;
   }
 
+  static int _newestFirst(ResultSummary a, ResultSummary b) {
+    final x = a.createdAt;
+    final y = b.createdAt;
+    if (x == null || y == null) {
+      return x == y ? 0 : (x == null ? -1 : 1);
+    }
+    return y.compareTo(x);
+  }
+
+  /// NOT USED by the report since 22 Dec 2026; deleted after the phone test.
   Future<ResultSummary> regenerateTemplateSummary({
     required String userId,
     required String sessionId,
@@ -165,22 +241,26 @@ class ResultSummaryService {
   }
 
   /// The fields saved to resultSummaries for a Worker answer (createdAt is
-  /// added by the caller). Only the explanation may come from the AI; the
-  /// referral guidance and disclaimer are the Worker's templates.
+  /// added by the caller). Only the explanation sections come from the AI;
+  /// the referral guidance and disclaimer are the Worker's templates.
   /// `generatedBy` is stored for logging only and is never shown to users.
+  /// The Firestore rules check the original six fields; the extra fields
+  /// (classificationId, domainExplanations) are allowed by them.
   static Map<String, Object> buildSummaryDocument({
-    required String summaryId,
     required String userId,
     required String sessionId,
     required String childId,
+    required String classificationId,
     required AiExplanationResult result,
   }) {
     return {
-      'summaryId': summaryId,
+      'summaryId': aiSummaryId(classificationId),
       'sessionId': sessionId,
       'childId': childId,
       'userId': userId,
+      'classificationId': classificationId,
       'explanationText': result.explanationText,
+      'domainExplanations': result.sections.toMap(),
       'recommendationText': result.recommendationText,
       'generatedBy': result.generatedBy.value,
       'disclaimer': result.disclaimer,

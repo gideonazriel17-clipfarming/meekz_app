@@ -11,6 +11,11 @@ void main() {
   Map<String, Object?> validAnswer({String generatedBy = 'ai'}) {
     return <String, Object?>{
       'generatedBy': generatedBy,
+      'sections': <String, Object?>{
+        'literacy': 'Literacy section.',
+        'numeracy': 'Numeracy section.',
+        'attention': 'Attention section.',
+      },
       'explanationText': 'A short, calm explanation.',
       'recommendationText': 'Continue everyday learning activities.',
       'disclaimer': meekzRequiredDisclaimer,
@@ -57,14 +62,34 @@ void main() {
         'Continue everyday learning activities.',
       );
       expect(result.disclaimer, meekzRequiredDisclaimer);
+      expect(result.sections.literacy, 'Literacy section.');
+      expect(result.sections.numeracy, 'Numeracy section.');
+      expect(result.sections.attention, 'Attention section.');
     });
 
-    test('reads a template answer from the Worker fallback', () {
-      final result = AiExplanationClient.parse(
-        validAnswer(generatedBy: 'template'),
+    test('refuses a template answer: there are no template explanations', () {
+      expect(
+        () => AiExplanationClient.parse(validAnswer(generatedBy: 'template')),
+        throwsA(isA<MeekzException>()),
       );
+    });
 
-      expect(result.generatedBy, SummaryGenerator.template);
+    test('refuses missing, incomplete or non-text sections', () {
+      final cases = <Object?>[
+        null,
+        'text',
+        <String, Object?>{'literacy': 'a', 'numeracy': 'b'},
+        <String, Object?>{'literacy': 'a', 'numeracy': 'b', 'attention': ' '},
+        <String, Object?>{'literacy': 'a', 'numeracy': 'b', 'attention': 3},
+      ];
+      for (final sections in cases) {
+        final answer = validAnswer()..['sections'] = sections;
+        expect(
+          () => AiExplanationClient.parse(answer),
+          throwsA(isA<MeekzException>()),
+          reason: '$sections',
+        );
+      }
     });
 
     test('rejects anything that is not a map', () {
@@ -106,8 +131,8 @@ void main() {
       }
     });
 
-    test('accepts only "ai" or "template" as generatedBy', () {
-      for (final value in <String>['rule_based', 'AI', 'other']) {
+    test('accepts only "ai" as generatedBy', () {
+      for (final value in <String>['template', 'rule_based', 'AI', 'other']) {
         expect(
           () => AiExplanationClient.parse(validAnswer(generatedBy: value)),
           throwsA(isA<MeekzException>()),
@@ -118,8 +143,8 @@ void main() {
   });
 
   group('AiExplanationClient.generate', () {
-    test('sends only the classification ID and the language, with the token',
-        () async {
+    test('sends only the classification ID, session ID and language, with the '
+        'token', () async {
       Map<String, Object?>? sent;
       String? sentToken;
       final client = clientWith(
@@ -132,11 +157,13 @@ void main() {
 
       final result = await client.generate(
         classificationId: 'classification_1',
+        sessionId: 'session_1',
         language: LanguageCode.ms,
       );
 
       expect(sent, <String, Object?>{
         'classificationId': 'classification_1',
+        'sessionId': 'session_1',
         'language': 'ms',
       });
       expect(sentToken, token);
@@ -176,7 +203,7 @@ void main() {
       }
     });
 
-    test('not configured: fails at once so the template is used', () async {
+    test('not configured: fails at once (explanation unavailable)', () async {
       final client = AiExplanationClient(idTokenProvider: () async => token);
 
       await expectLater(
@@ -343,14 +370,21 @@ void main() {
   });
 
   group('ResultSummaryService.buildSummaryDocument', () {
-    Map<String, Object> build(SummaryGenerator generatedBy) {
+    const sections = DomainExplanations(
+      literacy: 'Literacy section.',
+      numeracy: 'Numeracy section.',
+      attention: 'Attention section.',
+    );
+
+    Map<String, Object> build() {
       return ResultSummaryService.buildSummaryDocument(
-        summaryId: 'summary_1',
         userId: 'user_1',
         sessionId: 'session_1',
         childId: 'child_1',
-        result: AiExplanationResult(
-          generatedBy: generatedBy,
+        classificationId: 'class_1',
+        result: const AiExplanationResult(
+          generatedBy: SummaryGenerator.ai,
+          sections: sections,
           explanationText: 'Explanation.',
           recommendationText: 'Guidance.',
           disclaimer: meekzRequiredDisclaimer,
@@ -358,21 +392,29 @@ void main() {
       );
     }
 
-    test('saves exactly the fields the Firestore rules expect', () {
-      expect(build(SummaryGenerator.ai), <String, Object>{
-        'summaryId': 'summary_1',
+    test('one fixed ID per classification, so a retry can never duplicate', () {
+      expect(ResultSummaryService.aiSummaryId('class_1'), 'ai_class_1');
+      expect(build()['summaryId'], 'ai_class_1');
+    });
+
+    test('saves the rule fields plus the three sections and the classification',
+        () {
+      expect(build(), <String, Object>{
+        'summaryId': 'ai_class_1',
         'sessionId': 'session_1',
         'childId': 'child_1',
         'userId': 'user_1',
+        'classificationId': 'class_1',
         'explanationText': 'Explanation.',
+        'domainExplanations': <String, String>{
+          'literacy': 'Literacy section.',
+          'numeracy': 'Numeracy section.',
+          'attention': 'Attention section.',
+        },
         'recommendationText': 'Guidance.',
         'generatedBy': 'ai',
         'disclaimer': meekzRequiredDisclaimer,
       });
-    });
-
-    test('records a Worker template answer as "template"', () {
-      expect(build(SummaryGenerator.template)['generatedBy'], 'template');
     });
   });
 }

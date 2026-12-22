@@ -7,6 +7,7 @@ import '../models/adult_user_profile.dart';
 import '../models/app_enums.dart';
 import '../models/child_profile.dart';
 import 'account_service.dart';
+import 'ai_explanation_client.dart';
 import 'auth_service.dart';
 import 'child_profile_service.dart';
 import 'data_deletion_service.dart';
@@ -37,8 +38,13 @@ final gameResultServiceProvider = Provider<GameResultService>(
 final riskClassificationServiceProvider = Provider<RiskClassificationService>(
     (ref) =>
         RiskClassificationService(firestore: ref.watch(firestoreProvider)));
-final resultSummaryServiceProvider = Provider<ResultSummaryService>(
-    (ref) => ResultSummaryService(firestore: ref.watch(firestoreProvider)));
+/// The explanation Worker client (replaced by a fake in tests).
+final aiExplanationClientProvider =
+    Provider<AiExplanationClient>((ref) => AiExplanationClient());
+final resultSummaryServiceProvider = Provider<ResultSummaryService>((ref) =>
+    ResultSummaryService(
+        firestore: ref.watch(firestoreProvider),
+        aiExplanationClient: ref.watch(aiExplanationClientProvider)));
 final sessionProgressServiceProvider = Provider<SessionProgressService>(
     (ref) => SessionProgressService(firestore: ref.watch(firestoreProvider)));
 final dataDeletionServiceProvider = Provider<DataDeletionService>(
