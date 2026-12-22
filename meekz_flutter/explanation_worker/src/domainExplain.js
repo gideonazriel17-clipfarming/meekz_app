@@ -1,0 +1,302 @@
+/**
+ * Per-domain AI explanation (22 Dec 2026): the prompt, reading the model's
+ * JSON, and the 8 validation checks approved by the user.
+ *
+ * The AI receives the rule-based indicators plus counts of how the child
+ * answered (domainData.js) and writes one short section per domain. It never
+ * decides or changes an indicator or the reliability flag. If ANY check
+ * fails, nothing is shown from the AI: the app shows "Explanation
+ * unavailable" and "Try again". There is no template explanation.
+ *
+ * Checks (all must pass):
+ *   1. valid JSON with exactly the keys literacy, numeracy, attention, each a
+ *      non-empty section (at least 8 words; Chinese at least 15 characters)
+ *   2. total under 120 words (Chinese: under 240 characters)
+ *   3. finish_reason is not "length" (callOpenRouter throws; see index.js)
+ *   4. plain text: no markdown, links or line breaks; each section ends with
+ *      sentence punctuation
+ *   5. the requested language (Malay and English told apart by common words)
+ *   6. the safety filter (functions/safety/safetyFilter.js) on every section
+ *   7. anti-invention: every number in a section is in that domain's data
+ *   8. consistent with the domain's indicator: names its own level word, no
+ *      other level word, and no reassurance for moderate or high
+ */
+
+import safetyFilter from '../../functions/safety/safetyFilter.js';
+import {numbersIn} from './domainData.js';
+
+const {isSafe} = safetyFilter;
+
+export const DOMAINS = ['literacy', 'numeracy', 'attention'];
+
+const LANGUAGE_NAMES = {
+  en: 'English',
+  ms: 'Bahasa Melayu',
+  zh: 'Simplified Chinese (简体中文)',
+};
+
+export const LEVEL_WORDS = {
+  en: {low: 'low', moderate: 'moderate', high: 'high', inconclusive: 'inconclusive'},
+  ms: {low: 'rendah', moderate: 'sederhana', high: 'tinggi', inconclusive: 'belum muktamad'},
+  zh: {low: '较低', moderate: '中等', high: '较高', inconclusive: '尚不明确'},
+};
+
+export const MAX_WORDS = 120; // total must be UNDER this (en, ms)
+export const MAX_ZH_CHARS = 240; // total must be UNDER this (zh)
+const MIN_WORDS = 8;
+const MIN_ZH_CHARS = 15;
+
+// ---------------------------------------------------------------------------
+// Prompt
+// ---------------------------------------------------------------------------
+
+export function buildDomainMessages(data, language) {
+  const w = LEVEL_WORDS[language];
+  const system = [
+    'You explain a PRELIMINARY screening result to a parent or teacher of a child aged 6 to 8. The result was already decided by fixed rules; you only describe how the child did each activity.',
+    `Write only in ${LANGUAGE_NAMES[language]}.`,
+    'Return only a JSON object with exactly three keys: "literacy", "numeracy", "attention". Each value is one plain-text paragraph of 2 or 3 sentences, about 35 words (Chinese: about 70 characters). All three together must stay under 110 words (Chinese: under 220 characters).',
+    'In each paragraph:',
+    `- State the indicator for that area using exactly this word: low = "${w.low}", moderate = "${w.moderate}", high = "${w.high}", inconclusive = "${w.inconclusive}". Do not use the other level words anywhere in that paragraph.`,
+    '- Describe how the child did the activity, using only numbers from that area\'s data, written as digits exactly as given. Do not calculate new numbers, percentages or comparisons with other children.',
+    '- End with what an adult may want to observe more closely. If the area is not completed, say the activity was not completed and can be done later.',
+    '- If reliability is "caution", say gently that the result should be read with care. If reliability is "invalid", say the activity should be repeated before the result is read.',
+    'Describe behaviour, never the child: write "found it harder to hold back taps", never "has attention problems". You may mention things that can affect results, such as tiredness, unclear instructions or an unfamiliar device.',
+    'Never diagnose or name any condition, disorder or learning disability. Never use the words diagnosis, diagnosed, disorder, dyslexia, dyscalculia, ADHD, detect, detected, confirm, confirmed or disability, or their equivalents in other languages. Do not give medical advice or a disclaimer; both are shown separately. Use British spelling in English. No markdown, lists, headings, links, emojis or line breaks inside the values.',
+    'Data guide: literacy and numeracy were tap-the-answer activities (itemsScored, correct, incorrect, skipped = no answer, slowAnswers = answers that took slowAnswerSeconds or longer, longPauses = long stretches without an answer, averageSeconds and medianSeconds = answer times, answersBeforePromptEnded, repeatedPairs and repeatedPairsAnsweredDifferently = questions shown twice). Attention was a tap-the-star activity: tap stars, do not tap moons or clouds (tapsFasterThanLimit = taps quicker than fastTapLimitSeconds; firstHalfAverageSeconds and secondHalfAverageSeconds = tapping speed early and late in the activity). A field that is missing was not recorded: do not mention it.',
+  ].join('\n');
+  return [
+    {role: 'system', content: system},
+    {role: 'user', content: `Screening data (JSON):\n${JSON.stringify(data)}`},
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Number reading (check 7)
+// ---------------------------------------------------------------------------
+
+const EN_UNITS = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19,
+};
+const EN_TENS = {twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90};
+
+function englishNumbers(text) {
+  const words = text.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const found = [];
+  for (let i = 0; i < words.length; i++) {
+    if (words[i] in EN_TENS) {
+      const next = EN_UNITS[words[i + 1]];
+      if (next >= 1 && next <= 9) {
+        found.push(EN_TENS[words[i]] + next);
+        i++;
+      } else {
+        found.push(EN_TENS[words[i]]);
+      }
+    } else if (words[i] in EN_UNITS) {
+      found.push(EN_UNITS[words[i]]);
+    }
+  }
+  return found;
+}
+
+const MS_UNITS = {
+  kosong: 0, sifar: 0, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7,
+  lapan: 8, sembilan: 9,
+};
+
+function malayNumbers(text) {
+  const words = text.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const found = [];
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    if (word === 'sepuluh') {
+      found.push(10);
+    } else if (word === 'sebelas') {
+      found.push(11);
+    } else if (word === 'seratus') {
+      found.push(100);
+    } else if (word in MS_UNITS) {
+      const unit = MS_UNITS[word];
+      if (words[i + 1] === 'belas') {
+        found.push(10 + unit);
+        i++;
+      } else if (words[i + 1] === 'puluh') {
+        const next = MS_UNITS[words[i + 2]];
+        if (next >= 1) {
+          found.push(unit * 10 + next);
+          i += 2;
+        } else {
+          found.push(unit * 10);
+          i++;
+        }
+      } else {
+        found.push(unit);
+      }
+    }
+  }
+  return found;
+}
+
+const ZH_DIGITS = {零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9};
+// A Chinese numeral directly before a counting word (三次, 二十一颗); not an
+// ordinal (第一).
+const ZH_COUNT = /(?<!第)([零一二两三四五六七八九十]+)(?=[个次道题颗秒项处张])/g;
+
+function chineseNumeral(s) {
+  if (s.includes('十')) {
+    const [tens, ones] = s.split('十');
+    return (tens ? ZH_DIGITS[tens] : 1) * 10 + (ones ? ZH_DIGITS[ones] : 0);
+  }
+  return Number([...s].map((c) => ZH_DIGITS[c]).join(''));
+}
+
+/** Every number written in [text], as digits or as number words. */
+export function numbersInText(text, language) {
+  const found = (text.match(/\d+(?:[.,]\d+)?/g) || []).map((n) => Number(n.replace(',', '.')));
+  if (language === 'en') found.push(...englishNumbers(text));
+  if (language === 'ms') found.push(...malayNumbers(text));
+  if (language === 'zh') {
+    for (const match of text.matchAll(ZH_COUNT)) found.push(chineseNumeral(match[1]));
+  }
+  return found.filter((n) => Number.isFinite(n));
+}
+
+// ---------------------------------------------------------------------------
+// Language (check 5) and indicator (check 8) helpers
+// ---------------------------------------------------------------------------
+
+const CJK = /[㐀-鿿]/g;
+const EN_COMMON = new Set([
+  'the', 'and', 'of', 'to', 'was', 'were', 'with', 'this', 'that', 'is', 'in', 'on', 'may',
+  'more', 'when', 'it', 'or', 'be', 'are', 'an', 'a', 'for', 'but', 'also', 'while', 'not',
+]);
+const MS_COMMON = new Set([
+  'yang', 'dan', 'untuk', 'dengan', 'ini', 'itu', 'tidak', 'anak', 'boleh', 'lebih', 'dalam',
+  'ada', 'telah', 'semasa', 'kepada', 'pada', 'adalah', 'juga', 'tetapi', 'apabila', 'sama',
+  'atau', 'daripada', 'kerana', 'sila',
+]);
+
+function rightLanguage(text, language) {
+  const cjk = (text.match(CJK) || []).length;
+  if (language === 'zh') {
+    const visible = text.replace(/\s/g, '').length;
+    return visible > 0 && cjk / visible >= 0.5;
+  }
+  if (cjk > 0) return false;
+  const words = text.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const en = words.filter((x) => EN_COMMON.has(x)).length;
+  const ms = words.filter((x) => MS_COMMON.has(x)).length;
+  return language === 'en' ? en >= 2 && en > ms : ms >= 2 && ms > en;
+}
+
+function containsLevel(text, word, language) {
+  if (language === 'zh') return text.includes(word);
+  return new RegExp(`(^|[^a-z])${word}([^a-z]|$)`, 'i').test(text);
+}
+
+const REASSURANCE = {
+  en: ['no concern', 'nothing to worry', 'no need to worry', 'not a concern', 'no cause for concern', 'all is well', 'perfectly fine'],
+  ms: ['tiada kebimbangan', 'tidak perlu risau', 'tidak perlu bimbang', 'tiada apa yang perlu dirisaukan', 'tiada masalah'],
+  zh: ['无需担心', '不用担心', '不必担心', '没有问题', '一切正常'],
+};
+
+function matchesIndicator(text, indicator, language) {
+  const words = LEVEL_WORDS[language];
+  if (!containsLevel(text, words[indicator], language)) return false;
+  for (const [level, word] of Object.entries(words)) {
+    if (level !== indicator && containsLevel(text, word, language)) return false;
+  }
+  if (indicator === 'moderate' || indicator === 'high') {
+    const lower = text.toLowerCase();
+    if (REASSURANCE[language].some((phrase) => lower.includes(phrase))) return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Reading and checking the model's answer
+// ---------------------------------------------------------------------------
+
+function parseSections(raw) {
+  if (typeof raw !== 'string') return null;
+  let text = raw.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(text);
+  if (fenced) text = fenced[1];
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const keys = Object.keys(parsed);
+  if (keys.length !== DOMAINS.length || !DOMAINS.every((d) => keys.includes(d))) return null;
+  if (!DOMAINS.every((d) => typeof parsed[d] === 'string')) return null;
+  return parsed;
+}
+
+function fail(reason, domain) {
+  return domain ? {ok: false, reason, domain} : {ok: false, reason};
+}
+
+/**
+ * Runs checks 1, 2 and 4 to 8 on the model's raw text (check 3 happens in
+ * callOpenRouter). Returns {ok: true, sections} or {ok: false, reason, domain?}.
+ */
+export function validateDomainExplanation(raw, data, language) {
+  const parsed = parseSections(raw);
+  if (!parsed) return fail('json');
+
+  const sections = {};
+  for (const domain of DOMAINS) {
+    const value = parsed[domain];
+    if (/[\r\n]/.test(value.trim())) return fail('format', domain);
+    const text = value.replace(/[ \t]+/g, ' ').trim();
+    const size = language === 'zh' ? text.replace(/\s/g, '').length : text.split(' ').filter(Boolean).length;
+    if (size < (language === 'zh' ? MIN_ZH_CHARS : MIN_WORDS)) return fail('json', domain);
+    sections[domain] = text;
+  }
+
+  for (const domain of DOMAINS) {
+    const text = sections[domain];
+    if (/[*#`\[\]<>{}_~|•]|https?:|www\./i.test(text)) return fail('format', domain);
+    if (!/[.!?。！？]$/.test(text)) return fail('incomplete', domain);
+  }
+
+  for (const domain of DOMAINS) {
+    if (!rightLanguage(sections[domain], language)) return fail('language', domain);
+  }
+  const all = DOMAINS.map((d) => sections[d]);
+  if (language === 'zh') {
+    if (all.join('').replace(/\s/g, '').length >= MAX_ZH_CHARS) return fail('length');
+  } else if (all.join(' ').split(' ').filter(Boolean).length >= MAX_WORDS) {
+    return fail('length');
+  }
+
+  for (const domain of DOMAINS) {
+    if (!isSafe(sections[domain])) return fail('unsafe', domain);
+  }
+  for (const domain of DOMAINS) {
+    const allowed = numbersIn(data[domain]);
+    if (numbersInText(sections[domain], language).some((n) => !allowed.has(n))) {
+      return fail('invented_number', domain);
+    }
+  }
+  for (const domain of DOMAINS) {
+    if (!matchesIndicator(sections[domain], data[domain].indicator, language)) {
+      return fail('indicator_mismatch', domain);
+    }
+  }
+  return {ok: true, sections};
+}
+
+/** One text for older readers (resultSummaries.explanationText). */
+export function joinSections(sections) {
+  return DOMAINS.reduce((text, domain) => {
+    const section = sections[domain];
+    if (!text) return section;
+    return /[。！？]$/.test(text) ? text + section : `${text} ${section}`;
+  }, '');
+}
