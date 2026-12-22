@@ -95,3 +95,82 @@ export async function getClassification({
   }
   return decodeFields(body && body.fields);
 }
+
+// ---------------------------------------------------------------------------
+// The session's game results (per-domain explanation, 22 Dec 2026)
+// ---------------------------------------------------------------------------
+
+/** At most this many results are read for one session (normally 3). */
+export const MAX_GAME_RESULTS = 20;
+
+export function runQueryUrl(projectId) {
+  return (
+    `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}` +
+    '/databases/(default)/documents:runQuery'
+  );
+}
+
+function equals(fieldPath, value) {
+  return {fieldFilter: {field: {fieldPath}, op: 'EQUAL', value: {stringValue: value}}};
+}
+
+/**
+ * Reads the caller's gameResults for one session with a read-only query,
+ * using the CALLER'S OWN token. The query filters on userId == the caller,
+ * which the owner-only read rule needs, and on sessionId. Both are equality
+ * filters, so no composite index is needed.
+ *
+ * Unlike getClassification, a refused query is an error, never "no results":
+ * an empty answer would wrongly describe every activity as not completed.
+ */
+export async function getSessionGameResults({
+  projectId,
+  userId,
+  sessionId,
+  idToken,
+  fetchImpl = fetch,
+  timeoutMs = FIRESTORE_TIMEOUT_MS,
+}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let response;
+  try {
+    response = await fetchImpl(runQueryUrl(projectId), {
+      method: 'POST',
+      headers: {Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{collectionId: 'gameResults'}],
+          where: {
+            compositeFilter: {op: 'AND', filters: [equals('userId', userId), equals('sessionId', sessionId)]},
+          },
+          limit: MAX_GAME_RESULTS,
+        },
+      }),
+      signal: controller.signal,
+    });
+  } catch {
+    throw new ExplainError('unavailable', 'The answers could not be read.');
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (response.status === 401) {
+    throw new ExplainError('unauthenticated', 'Please sign in first.');
+  }
+  if (!response.ok) {
+    throw new ExplainError('unavailable', 'The answers could not be read.');
+  }
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new ExplainError('unavailable', 'The answers could not be read.');
+  }
+  if (!Array.isArray(body)) {
+    throw new ExplainError('unavailable', 'The answers could not be read.');
+  }
+  return body
+    .filter((entry) => entry && entry.document && entry.document.fields)
+    .map((entry) => decodeFields(entry.document.fields));
+}
