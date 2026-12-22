@@ -85,3 +85,57 @@ test('the key comes from the environment or the git-ignored file, and is never i
   const report = tool.formatReport([{model: 'm', results: []}]);
   assert.ok(!report.includes('k1') && !report.includes('k2'));
 });
+
+// --- Token use (22 Dec 2026): why were answers cut off? -------------------
+
+function fakeWithUsage({content = 'not json', finishReason = 'length', usage}) {
+  return async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({choices: [{finish_reason: finishReason, message: {content}}], usage}),
+  });
+}
+
+test('token use is recorded per case: thinking, answer, total and finish reason', async () => {
+  const testCase = tool.buildCases().find((c) => c.id === 'all_low-en');
+  const result = await tool.runCase({
+    model: 'm', apiKey: 'k', testCase, timeoutMs: 1000,
+    fetchImpl: fakeWithUsage({usage: {
+      prompt_tokens: 900, completion_tokens: 600, total_tokens: 1500,
+      completion_tokens_details: {reasoning_tokens: 520},
+    }}),
+  });
+  assert.equal(result.reason, 'cut_off');
+  assert.deepEqual(result.tokens, {
+    thinking: 520, answer: 80, completion: 600, prompt: 900, total: 1500, finishReason: 'length',
+  });
+});
+
+test('missing usage details are shown as unknown, never guessed', async () => {
+  const testCase = tool.buildCases().find((c) => c.id === 'all_low-en');
+  const result = await tool.runCase({
+    model: 'm', apiKey: 'k', testCase, timeoutMs: 1000,
+    fetchImpl: fakeWithUsage({finishReason: 'stop', usage: {completion_tokens: 200}}),
+  });
+  assert.deepEqual(result.tokens, {
+    thinking: null, answer: null, completion: 200, prompt: null, total: null, finishReason: 'stop',
+  });
+});
+
+test('the token table holds numbers only: no explanation text, no key', () => {
+  const secretText = 'SECRET-EXPLANATION-WORDS';
+  const runs = [{
+    model: 'm',
+    results: [{
+      scenario: 'all_low', language: 'en', ok: false, reason: 'cut_off', latencyMs: 3400,
+      raw: secretText, sections: null,
+      tokens: {thinking: 520, answer: 80, completion: 600, prompt: 900, total: 1500, finishReason: 'length'},
+    }],
+  }];
+  const table = tool.formatTokenTable(runs);
+  assert.match(table, /\| m \| all_low-en \| 520 \| 80 \| 600 \| 1500 \| length \| 3400 ms \|/);
+  assert.ok(!table.includes(secretText));
+  assert.ok(!/k1|Bearer|OPENROUTER_API_KEY=/.test(table));
+  // The full report carries the table.
+  assert.ok(tool.formatReport(runs).includes(table));
+});

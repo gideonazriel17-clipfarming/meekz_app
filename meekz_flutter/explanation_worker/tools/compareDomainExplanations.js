@@ -12,6 +12,12 @@
  * Usage (from the meekz_flutter folder):
  *   node explanation_worker/tools/compareDomainExplanations.js <model> [<model> ...] [--out report.md]
  *
+ * Token use (added 22 Dec 2026): for every case the report also lists the
+ * thinking (reasoning) tokens, answer tokens, total tokens, OpenRouter's
+ * finish_reason and the time, to find out why answers were cut off. These
+ * are numbers only, read from OpenRouter's "usage" block; callOpenRouter
+ * itself is unchanged (the tool only listens to its answer).
+ *
  * API key: read from the OPENROUTER_API_KEY environment variable, or from
  * functions/.secret.local (git-ignored, containing OPENROUTER_API_KEY=...).
  * The key is never printed or saved.
@@ -124,14 +130,48 @@ export function loadApiKey({env = process.env, secretFile} = {}) {
   return '';
 }
 
+/** Token counts from OpenRouter's answer; a missing number stays null. */
+export function readTokens(json) {
+  const usage = (json && json.usage) || {};
+  const choice = json && json.choices && json.choices[0];
+  const number = (value) => (Number.isFinite(value) ? value : null);
+  const completion = number(usage.completion_tokens);
+  const details = usage.completion_tokens_details || {};
+  const thinking = number(details.reasoning_tokens);
+  return {
+    thinking,
+    answer: completion !== null && thinking !== null ? completion - thinking : null,
+    completion,
+    prompt: number(usage.prompt_tokens),
+    total: number(usage.total_tokens),
+    finishReason: (choice && typeof choice.finish_reason === 'string') ? choice.finish_reason : null,
+  };
+}
+
+/**
+ * Wraps fetch so the tool can read the token counts of OpenRouter's answer
+ * while callOpenRouter reads the answer as usual. Nothing is changed.
+ */
+function listeningFetch(fetchImpl, onAnswer) {
+  return async (url, init) => {
+    const response = await fetchImpl(url, init);
+    if (!response.ok) return response;
+    const json = await response.json();
+    onAnswer(json);
+    return {ok: response.ok, status: response.status, json: async () => json};
+  };
+}
+
 /** One case against one model, exactly as the Worker would run it. */
 export async function runCase({model, apiKey, testCase, fetchImpl = fetch, timeoutMs = AI_TIMEOUT_MS}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = Date.now();
   let raw = '';
+  let tokens = null;
+  const listening = listeningFetch(fetchImpl, (json) => { tokens = readTokens(json); });
   try {
-    raw = await callOpenRouter({apiKey, model, messages: testCase.messages, signal: controller.signal, fetchImpl});
+    raw = await callOpenRouter({apiKey, model, messages: testCase.messages, signal: controller.signal, fetchImpl: listening});
     const checked = validateDomainExplanation(raw, testCase.data, testCase.language);
     return {
       ok: checked.ok,
@@ -140,13 +180,14 @@ export async function runCase({model, apiKey, testCase, fetchImpl = fetch, timeo
       latencyMs: Date.now() - startedAt,
       sections: checked.ok ? checked.sections : null,
       raw: checked.ok ? null : String(raw).slice(0, 1200),
+      tokens,
     };
   } catch (error) {
     let reason = 'request_failed';
     if (error && error.name === 'AbortError') reason = 'timeout';
     else if (error && /cut off/.test(error.message || '')) reason = 'cut_off';
     return {ok: false, reason, domain: null, latencyMs: Date.now() - startedAt, sections: null,
-      raw: error && error.message ? error.message.slice(0, 200) : null};
+      raw: error && error.message ? error.message.slice(0, 200) : null, tokens};
   } finally {
     clearTimeout(timer);
   }
@@ -182,6 +223,30 @@ export function summarise(run) {
   };
 }
 
+/** Token use per case: numbers and finish reasons only (no text, no key). */
+export function formatTokenTable(runs) {
+  const show = (value) => (value === null || value === undefined ? '-' : String(value));
+  const lines = [
+    '| Model | Case | Thinking tokens | Answer tokens | Completion total | Total incl. prompt | finish_reason | Time |',
+    '|---|---|---|---|---|---|---|---|',
+  ];
+  for (const run of runs) {
+    for (const r of run.results) {
+      const t = r.tokens || {};
+      lines.push(`| ${run.model} | ${r.scenario}-${r.language} | ${show(t.thinking)} | ${show(t.answer)} | `
+        + `${show(t.completion)} | ${show(t.total)} | ${show(t.finishReason)} | ${r.latencyMs} ms |`);
+    }
+  }
+  return lines.join('\n');
+}
+
+function tokenLine(tokens) {
+  if (!tokens) return 'tokens: - (no answer received)';
+  const show = (value) => (value === null ? '?' : value);
+  return `tokens: thinking ${show(tokens.thinking)}, answer ${show(tokens.answer)}, `
+    + `total ${show(tokens.completion)}, finish ${show(tokens.finishReason)}`;
+}
+
 export function formatReport(runs) {
   const lines = [
     '# Per-domain explanation: model comparison',
@@ -207,6 +272,11 @@ export function formatReport(runs) {
       for (const f of s.failures) lines.push(`| ${f.scenario}-${f.language} | ${f.reason} | ${f.domain || '-'} |`);
     }
   }
+  lines.push('', '## Token use', '',
+    'Thinking = reasoning tokens reported by OpenRouter; answer = completion minus thinking; '
+      + 'completion total is what counts towards max_tokens; "-" means OpenRouter did not report it '
+      + '(or no answer arrived, for example after the 6 s limit).', '',
+    formatTokenTable(runs));
   lines.push('', '## Outputs', '');
   for (const run of runs) {
     for (const r of run.results) {
@@ -255,7 +325,7 @@ async function main() {
     for (const testCase of cases) {
       const result = await runCase({model, apiKey, testCase});
       results.push({scenario: testCase.scenario, language: testCase.language, ...result});
-      console.log(`${model} ${testCase.id}: ${result.ok ? 'PASS' : `FAIL ${result.reason}${result.domain ? ` (${result.domain})` : ''}`} ${result.latencyMs} ms`);
+      console.log(`${model} ${testCase.id}: ${result.ok ? 'PASS' : `FAIL ${result.reason}${result.domain ? ` (${result.domain})` : ''}`} ${result.latencyMs} ms; ${tokenLine(result.tokens)}`);
     }
     runs.push({model, results});
   }
