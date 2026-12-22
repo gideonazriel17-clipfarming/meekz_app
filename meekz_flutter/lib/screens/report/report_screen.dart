@@ -12,6 +12,7 @@ import '../../services/app_providers.dart';
 import '../../services/friendly_error.dart';
 import '../../services/meekz_exception.dart';
 import '../../services/app_router.dart';
+import '../../services/template_explanation_service.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 
@@ -35,6 +36,13 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
   ScreeningSession? _session;
   bool _loading = true;
   String? _error;
+
+  /// The AI explanation is being requested (inline, below the indicators).
+  bool _writing = false;
+
+  /// The AI explanation could not be produced: show "Explanation
+  /// unavailable" and "Try again". There is no template explanation.
+  bool _unavailable = false;
 
   @override
   void initState() {
@@ -62,17 +70,12 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           .read(sessionProgressServiceProvider)
           .ensureClassification(userId: uid, sessionId: widget.sessionId);
 
-      // Get or generate the summary (AI explanation, with template fallback)
-      final summaries = ref.read(resultSummaryServiceProvider);
-      var summary = await summaries.getSummaryForSession(
-          userId: uid, sessionId: widget.sessionId);
-
-      summary ??= await summaries.generateSummary(
-        userId: uid,
-        sessionId: widget.sessionId,
-        classificationId: classification.classificationId,
-        language: session.language,
-      );
+      // A saved AI explanation for this classification, if there is one.
+      // Old template summaries are not shown: a new AI request replaces them.
+      final summary = await ref.read(resultSummaryServiceProvider).getAiSummary(
+          userId: uid,
+          sessionId: widget.sessionId,
+          classificationId: classification.classificationId);
 
       setState(() {
         _classification = classification;
@@ -83,6 +86,38 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       setState(() => _error = friendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+    // The indicators are on screen now; the explanation follows below them.
+    if (mounted && _error == null && _summary == null) {
+      await _requestExplanation();
+    }
+  }
+
+  /// Asks the Worker for the AI explanation (also used by "Try again").
+  /// Saved only when valid, under one ID per classification, so retries
+  /// never create a second summary.
+  Future<void> _requestExplanation() async {
+    final uid = ref.read(currentUidProvider);
+    final cls = _classification;
+    final session = _session;
+    if (uid == null || cls == null || session == null) return;
+    setState(() {
+      _writing = true;
+      _unavailable = false;
+    });
+    try {
+      final summary = await ref.read(resultSummaryServiceProvider).generateAiSummary(
+            userId: uid,
+            sessionId: widget.sessionId,
+            classificationId: cls.classificationId,
+            language: session.language,
+          );
+      if (mounted) setState(() => _summary = summary);
+    } catch (_) {
+      // Never a raw error: the report stays complete without the explanation.
+      if (mounted) setState(() => _unavailable = true);
+    } finally {
+      if (mounted) setState(() => _writing = false);
     }
   }
 
@@ -96,8 +131,16 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     }
 
     final cls = _classification!;
-    final summary = _summary!;
+    final summary = _summary;
     final done = _session?.domainsCompleted.length ?? ScreeningDomain.values.length;
+    final language = _session?.language ?? LanguageCode.en;
+    // Referral guidance prompts: fixed template text, shown even when the
+    // AI explanation is unavailable.
+    final guidance = TemplateExplanationService.buildRecommendationText(
+      overallIndicator: cls.overallIndicator,
+      reliabilityFlag: cls.reliabilityFlag,
+      language: language,
+    );
 
     return Scaffold(
       backgroundColor: MeekzColors.background,
@@ -140,23 +183,20 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           _DomainBreakdown(classification: cls),
           const SizedBox(height: 24),
 
-          // ── Summary ───────────────────────────────────────────────────
-          SectionHeader(title: 'What the results suggest'),
+          // ── AI explanation, one section per domain ───────────────────────
+          SectionHeader(title: ReportText.suggestTitle(language)),
           const SizedBox(height: 12),
-          MeekzCard(
-            child: Text(
-              summary.explanationText,
-              style: GoogleFonts.quicksand(
-                fontSize: 15,
-                color: MeekzColors.ink,
-                height: 1.6,
-              ),
-            ),
+          _Explanation(
+            summary: summary,
+            language: language,
+            writing: _writing,
+            unavailable: _unavailable,
+            onTryAgain: _requestExplanation,
           ),
           const SizedBox(height: 24),
 
-          // ── Recommendations ───────────────────────────────────────────
-          SectionHeader(title: 'Recommended next steps'),
+          // ── Referral guidance prompts (fixed template text) ───────────
+          SectionHeader(title: ReportText.referralTitle(language)),
           const SizedBox(height: 12),
           MeekzCard(
             child: Row(
@@ -167,7 +207,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    summary.recommendationText,
+                    guidance,
                     style: GoogleFonts.quicksand(
                       fontSize: 15,
                       color: MeekzColors.ink,
@@ -181,10 +221,10 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
           const SizedBox(height: 24),
 
           // ── Generation date ───────────────────────────────────────────
-          if (summary.createdAt != null)
+          if (summary?.createdAt != null)
             Center(
               child: Text(
-                'Generated on ${DateFormat('d MMM yyyy').format(summary.createdAt!)}',
+                'Generated on ${DateFormat('d MMM yyyy').format(summary!.createdAt!)}',
                 style:
                     GoogleFonts.quicksand(fontSize: 12, color: MeekzColors.muted),
               ),
@@ -405,8 +445,154 @@ class _IncompleteNotice extends StatelessWidget {
   }
 }
 
+/// The explanation block: the AI's three sections, an older one-paragraph
+/// AI summary, "writing" while the Worker is asked, or "Explanation
+/// unavailable" with "Try again".
+class _Explanation extends StatelessWidget {
+  const _Explanation({
+    required this.summary,
+    required this.language,
+    required this.writing,
+    required this.unavailable,
+    required this.onTryAgain,
+  });
+
+  final ResultSummary? summary;
+  final LanguageCode language;
+  final bool writing;
+  final bool unavailable;
+  final VoidCallback onTryAgain;
+
+  TextStyle get _body =>
+      GoogleFonts.quicksand(fontSize: 15, color: MeekzColors.ink, height: 1.6);
+  TextStyle get _heading => GoogleFonts.quicksand(
+      fontSize: 15, fontWeight: FontWeight.w800, color: MeekzColors.ink);
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = this.summary;
+    final sections = summary?.domainExplanations;
+    if (sections != null) {
+      return MeekzCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final domain in ScreeningDomain.values) ...[
+              if (domain != ScreeningDomain.values.first)
+                const SizedBox(height: 14),
+              Text(ReportText.domainHeading(language, domain), style: _heading),
+              const SizedBox(height: 4),
+              Text(sections.forDomain(domain), style: _body),
+            ],
+          ],
+        ),
+      );
+    }
+    if (summary != null) {
+      // An AI summary saved before 22 Dec 2026: one explanation.
+      return MeekzCard(child: Text(summary.explanationText, style: _body));
+    }
+    if (writing || !unavailable) {
+      return MeekzCard(
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(ReportText.writing(language), style: _body)),
+          ],
+        ),
+      );
+    }
+    return MeekzCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(ReportText.unavailable(language), style: _heading),
+          const SizedBox(height: 4),
+          Text(ReportText.unavailableHint(language), style: _body),
+          const SizedBox(height: 12),
+          MeekzButton(
+            label: ReportText.tryAgain(language),
+            onPressed: onTryAgain,
+            variant: MeekzButtonVariant.secondary,
+            icon: Icons.refresh_rounded,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Text added for app completion (gathered here for localisation later).
+///
+/// The explanation block and the referral heading follow the SCREENING's
+/// language (en, ms, zh), like the report text itself. The Malay (ms) and
+/// Chinese (zh) wording below is a DRAFT pending review by native speakers;
+/// the Chinese heading for "attention-related task behaviour" is a DRAFT
+/// pending the Chinese-language teacher's review.
 abstract final class ReportText {
+  static String suggestTitle(LanguageCode language) => switch (language) {
+        LanguageCode.en => 'What the results suggest',
+        LanguageCode.ms => 'Apa yang ditunjukkan oleh keputusan', // DRAFT
+        LanguageCode.zh => '结果说明', // DRAFT
+      };
+
+  static String domainHeading(LanguageCode language, ScreeningDomain domain) =>
+      switch ((language, domain)) {
+        (LanguageCode.en, ScreeningDomain.literacy) => 'Literacy-related',
+        (LanguageCode.en, ScreeningDomain.numeracy) => 'Numeracy-related',
+        (LanguageCode.en, ScreeningDomain.attention) =>
+          'Attention-related task behaviour',
+        (LanguageCode.ms, ScreeningDomain.literacy) =>
+          'Berkaitan literasi', // DRAFT
+        (LanguageCode.ms, ScreeningDomain.numeracy) =>
+          'Berkaitan numerasi', // DRAFT
+        (LanguageCode.ms, ScreeningDomain.attention) =>
+          'Tingkah laku tugasan berkaitan perhatian', // DRAFT
+        (LanguageCode.zh, ScreeningDomain.literacy) => '读写相关', // DRAFT
+        (LanguageCode.zh, ScreeningDomain.numeracy) => '数学相关', // DRAFT
+        // DRAFT pending the Chinese-language teacher's review.
+        (LanguageCode.zh, ScreeningDomain.attention) => '注意力相关的任务行为',
+      };
+
+  static String referralTitle(LanguageCode language) => switch (language) {
+        LanguageCode.en => 'Referral guidance prompts',
+        LanguageCode.ms => 'Gesaan panduan rujukan', // DRAFT
+        LanguageCode.zh => '转介指导提示', // DRAFT
+      };
+
+  static String writing(LanguageCode language) => switch (language) {
+        LanguageCode.en => 'Writing the explanation…',
+        LanguageCode.ms => 'Menyediakan penerangan…', // DRAFT
+        LanguageCode.zh => '正在准备说明…', // DRAFT
+      };
+
+  static String unavailable(LanguageCode language) => switch (language) {
+        LanguageCode.en => 'Explanation unavailable',
+        LanguageCode.ms => 'Penerangan tidak tersedia', // DRAFT
+        LanguageCode.zh => '暂时无法提供说明', // DRAFT
+      };
+
+  static String unavailableHint(LanguageCode language) => switch (language) {
+        LanguageCode.en => 'The written explanation could not be prepared just '
+            'now. The indicators, referral guidance prompts and disclaimer on '
+            'this page are complete.',
+        LanguageCode.ms => 'Penerangan bertulis tidak dapat disediakan buat '
+            'masa ini. Petunjuk, gesaan panduan rujukan dan penafian di '
+            'halaman ini adalah lengkap.', // DRAFT
+        LanguageCode.zh => '目前无法生成文字说明。本页的指标、转介指导提示和免责声明是完整的。', // DRAFT
+      };
+
+  static String tryAgain(LanguageCode language) => switch (language) {
+        LanguageCode.en => 'Try again',
+        LanguageCode.ms => 'Cuba lagi', // DRAFT
+        LanguageCode.zh => '重试', // DRAFT
+      };
+
   static const incompleteTitle = 'Incomplete screening';
   static String incompleteMessage(int done) =>
       'This screening was ended early: only $done of 3 activities '
