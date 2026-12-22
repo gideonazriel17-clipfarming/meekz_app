@@ -1,0 +1,275 @@
+/**
+ * Meekz per-domain explanation: model comparison. DEVELOPMENT ONLY: it is
+ * never deployed (wrangler bundles only what src/index.js imports) and never
+ * touches Firebase.
+ *
+ * It sends 12 test cases (4 scenarios x 3 languages) to each OpenRouter model
+ * you name, using the SAME prompt, the SAME 6 second limit, the SAME request
+ * settings (data_collection: deny) and the SAME 8 checks as the Worker, then
+ * reports pass counts per scenario and language, which check failed for each
+ * failure, and the median time. The data is made up: no child's data is used.
+ *
+ * Usage (from the meekz_flutter folder):
+ *   node explanation_worker/tools/compareDomainExplanations.js <model> [<model> ...] [--out report.md]
+ *
+ * API key: read from the OPENROUTER_API_KEY environment variable, or from
+ * functions/.secret.local (git-ignored, containing OPENROUTER_API_KEY=...).
+ * The key is never printed or saved.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+
+import {AI_TIMEOUT_MS, callOpenRouter} from '../src/explain.js';
+import {buildDomainMessages, validateDomainExplanation} from '../src/domainExplain.js';
+
+const LANGUAGES = ['en', 'ms', 'zh'];
+const MAX_MODELS = 4;
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+const FULL_LOW_LITERACY = {
+  indicator: 'low', completed: true, itemsScored: 30, correct: 28, incorrect: 1, skipped: 1,
+  slowAnswers: 2, slowAnswerSeconds: 5, longPauses: 0, averageSeconds: 2.3, medianSeconds: 2.1,
+  answersBeforePromptEnded: 0, repeatedPairs: 6, repeatedPairsAnsweredDifferently: 0,
+};
+const FULL_LOW_NUMERACY = {
+  indicator: 'low', completed: true, itemsScored: 30, correct: 27, incorrect: 2, skipped: 1,
+  slowAnswers: 3, slowAnswerSeconds: 5, longPauses: 0, averageSeconds: 2.8, medianSeconds: 2.5,
+  answersBeforePromptEnded: 1, repeatedPairs: 6, repeatedPairsAnsweredDifferently: 1,
+};
+
+export const SCENARIOS = [
+  {
+    name: 'all_low',
+    data: {
+      reliability: 'valid', overall: 'low',
+      literacy: FULL_LOW_LITERACY,
+      numeracy: FULL_LOW_NUMERACY,
+      attention: {
+        indicator: 'low', completed: true, starsShown: 21, starsTapped: 20, starsMissed: 1,
+        moonsAndCloudsShown: 9, moonsAndCloudsTapped: 1, tapsFasterThanLimit: 0, fastTapLimitSeconds: 0.2,
+        longPauses: 0, averageSeconds: 0.6, medianSeconds: 0.6, firstHalfAverageSeconds: 0.6,
+        secondHalfAverageSeconds: 0.6,
+      },
+    },
+  },
+  {
+    name: 'moderate_attention',
+    data: {
+      reliability: 'caution', overall: 'moderate',
+      literacy: FULL_LOW_LITERACY,
+      numeracy: FULL_LOW_NUMERACY,
+      attention: {
+        indicator: 'moderate', completed: true, starsShown: 21, starsTapped: 17, starsMissed: 4,
+        moonsAndCloudsShown: 9, moonsAndCloudsTapped: 4, tapsFasterThanLimit: 3, fastTapLimitSeconds: 0.2,
+        longPauses: 1, averageSeconds: 0.6, medianSeconds: 0.5, firstHalfAverageSeconds: 0.5,
+        secondHalfAverageSeconds: 0.7,
+      },
+    },
+  },
+  {
+    name: 'ended_early',
+    data: {
+      reliability: 'caution', overall: 'moderate',
+      literacy: {
+        indicator: 'moderate', completed: true, itemsScored: 30, correct: 20, incorrect: 7, skipped: 3,
+        slowAnswers: 6, slowAnswerSeconds: 5, longPauses: 1, averageSeconds: 3.9, medianSeconds: 3.4,
+        answersBeforePromptEnded: 2, repeatedPairs: 6, repeatedPairsAnsweredDifferently: 2,
+      },
+      numeracy: {indicator: 'inconclusive', completed: false},
+      attention: {indicator: 'inconclusive', completed: false},
+    },
+  },
+  {
+    name: 'invalid_nothing_usable',
+    data: {
+      reliability: 'invalid', overall: 'inconclusive',
+      literacy: {indicator: 'inconclusive', completed: false},
+      numeracy: {indicator: 'inconclusive', completed: false},
+      attention: {indicator: 'inconclusive', completed: false},
+    },
+  },
+];
+
+export function buildCases() {
+  const cases = [];
+  for (const scenario of SCENARIOS) {
+    for (const language of LANGUAGES) {
+      cases.push({
+        id: `${scenario.name}-${language}`,
+        scenario: scenario.name,
+        language,
+        data: scenario.data,
+        messages: buildDomainMessages(scenario.data, language),
+      });
+    }
+  }
+  return cases;
+}
+
+/** Reads the key from the environment, then from the git-ignored local file. */
+export function loadApiKey({env = process.env, secretFile} = {}) {
+  const fromEnv = (env.OPENROUTER_API_KEY || '').trim();
+  if (fromEnv) return fromEnv;
+  const file = secretFile || path.join(HERE, '..', '..', 'functions', '.secret.local');
+  try {
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+      const match = line.match(/^\s*OPENROUTER_API_KEY\s*=\s*(.*)\s*$/);
+      if (match) return match[1].trim().replace(/^["']|["']$/g, '');
+    }
+  } catch {
+    // No local file: fall through.
+  }
+  return '';
+}
+
+/** One case against one model, exactly as the Worker would run it. */
+export async function runCase({model, apiKey, testCase, fetchImpl = fetch, timeoutMs = AI_TIMEOUT_MS}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const startedAt = Date.now();
+  let raw = '';
+  try {
+    raw = await callOpenRouter({apiKey, model, messages: testCase.messages, signal: controller.signal, fetchImpl});
+    const checked = validateDomainExplanation(raw, testCase.data, testCase.language);
+    return {
+      ok: checked.ok,
+      reason: checked.ok ? null : checked.reason,
+      domain: checked.ok ? null : checked.domain || null,
+      latencyMs: Date.now() - startedAt,
+      sections: checked.ok ? checked.sections : null,
+      raw: checked.ok ? null : String(raw).slice(0, 1200),
+    };
+  } catch (error) {
+    let reason = 'request_failed';
+    if (error && error.name === 'AbortError') reason = 'timeout';
+    else if (error && /cut off/.test(error.message || '')) reason = 'cut_off';
+    return {ok: false, reason, domain: null, latencyMs: Date.now() - startedAt, sections: null,
+      raw: error && error.message ? error.message.slice(0, 200) : null};
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function median(values) {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+function countBy(results, key) {
+  const out = {};
+  for (const r of results) {
+    const [pass, total] = (out[r[key]] || '0/0').split('/').map(Number);
+    out[r[key]] = `${pass + (r.ok ? 1 : 0)}/${total + 1}`;
+  }
+  return out;
+}
+
+export function summarise(run) {
+  const results = run.results;
+  return {
+    model: run.model,
+    passed: results.filter((r) => r.ok).length,
+    total: results.length,
+    medianMs: median(results.map((r) => r.latencyMs)),
+    byScenario: countBy(results, 'scenario'),
+    byLanguage: countBy(results, 'language'),
+    failures: results.filter((r) => !r.ok)
+      .map((r) => ({scenario: r.scenario, language: r.language, reason: r.reason, domain: r.domain})),
+  };
+}
+
+export function formatReport(runs) {
+  const lines = [
+    '# Per-domain explanation: model comparison',
+    '',
+    `Run: ${new Date().toISOString()}. 4 made-up scenarios x 3 languages per model, with the Worker's prompt, `
+      + `6 s limit, data_collection: deny and all 8 checks (none loosened).`,
+    '',
+    '| Model | Passed | Median time |',
+    '|---|---|---|',
+  ];
+  const summaries = runs.map(summarise);
+  for (const s of summaries) {
+    lines.push(`| ${s.model} | ${s.passed}/${s.total} | ${s.medianMs === null ? '-' : `${s.medianMs} ms`} |`);
+  }
+  for (const s of summaries) {
+    lines.push('', `## ${s.model}`, '', '| Scenario | Passed |', '|---|---|');
+    for (const [k, v] of Object.entries(s.byScenario)) lines.push(`| ${k} | ${v} |`);
+    lines.push('', '| Language | Passed |', '|---|---|');
+    for (const [k, v] of Object.entries(s.byLanguage)) lines.push(`| ${k} | ${v} |`);
+    lines.push('', s.failures.length ? '| Failed case | Check | Section |' : 'No failures.');
+    if (s.failures.length) {
+      lines.push('|---|---|---|');
+      for (const f of s.failures) lines.push(`| ${f.scenario}-${f.language} | ${f.reason} | ${f.domain || '-'} |`);
+    }
+  }
+  lines.push('', '## Outputs', '');
+  for (const run of runs) {
+    for (const r of run.results) {
+      lines.push(`### ${run.model} · ${r.scenario}-${r.language} · ${r.ok ? 'PASS' : `FAIL (${r.reason}${r.domain ? `, ${r.domain}` : ''})`} · ${r.latencyMs} ms`, '');
+      if (r.sections) {
+        for (const [domain, text] of Object.entries(r.sections)) lines.push(`- **${domain}:** ${text}`);
+      } else {
+        lines.push('```', r.raw || '(no text)', '```');
+      }
+      lines.push('');
+    }
+  }
+  return lines.join('\n');
+}
+
+function parseArgs(argv) {
+  const models = [];
+  let out = null;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--out') out = argv[++i];
+    else models.push(argv[i]);
+  }
+  return {models, out};
+}
+
+async function main() {
+  const {models, out} = parseArgs(process.argv.slice(2));
+  if (models.length === 0 || models.length > MAX_MODELS) {
+    console.log(`Name 1 to ${MAX_MODELS} OpenRouter models, for example:`);
+    console.log('  node explanation_worker/tools/compareDomainExplanations.js openai/gpt-6-luna anthropic/claude-haiku-5.5 --out report.md');
+    process.exitCode = 1;
+    return;
+  }
+  const apiKey = loadApiKey();
+  if (!apiKey) {
+    console.log('No OpenRouter key found. Either:');
+    console.log('  - set OPENROUTER_API_KEY in this window only, or');
+    console.log('  - create functions/.secret.local containing the line: OPENROUTER_API_KEY=your-key');
+    process.exitCode = 1;
+    return;
+  }
+  const cases = buildCases();
+  const runs = [];
+  for (const model of models) {
+    const results = [];
+    for (const testCase of cases) {
+      const result = await runCase({model, apiKey, testCase});
+      results.push({scenario: testCase.scenario, language: testCase.language, ...result});
+      console.log(`${model} ${testCase.id}: ${result.ok ? 'PASS' : `FAIL ${result.reason}${result.domain ? ` (${result.domain})` : ''}`} ${result.latencyMs} ms`);
+    }
+    runs.push({model, results});
+  }
+  for (const s of runs.map(summarise)) {
+    console.log(`\n${s.model}: ${s.passed}/${s.total} passed, median ${s.medianMs} ms`);
+    console.log(`  by scenario: ${JSON.stringify(s.byScenario)}`);
+    console.log(`  by language: ${JSON.stringify(s.byLanguage)}`);
+  }
+  if (out) {
+    fs.writeFileSync(out, formatReport(runs), 'utf8');
+    console.log(`\nReport written to ${out}`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}
