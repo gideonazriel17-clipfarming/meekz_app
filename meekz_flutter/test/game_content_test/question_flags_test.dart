@@ -42,6 +42,10 @@ void main() {
       expect(ProvisionalThresholds.questionPairMismatchesForFlag, 2);
       expect(ProvisionalThresholds.questionAnswersBeforeAudioEndForFlag, 3);
     });
+
+    test('report explanation: slow answer threshold (describes only)', () {
+      expect(ProvisionalThresholds.slowAnswerMs, 5000);
+    });
   });
 
   group('checkRepeatedPairs', () {

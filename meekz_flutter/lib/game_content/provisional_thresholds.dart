@@ -34,4 +34,12 @@ abstract final class ProvisionalThresholds {
   /// Flag when the child taps on at least this share of no-go trials
   /// (tapping almost everything regardless of the picture).
   static const double goNoGoNoGoTapShare = 0.80;
+
+  // ── Report explanation (describes answers only; never scores) ─────────
+
+  /// An answered item that took at least this long counts as a "slow answer"
+  /// in the data the AI explanation receives. It changes no indicator and no
+  /// flag. Approved as provisional, 22 Dec 2026. The Worker keeps a copy in
+  /// explanation_worker/src/provisionalThresholds.js (a test checks they match).
+  static const int slowAnswerMs = 5000;
 }
