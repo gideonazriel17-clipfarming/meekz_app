@@ -28,6 +28,7 @@
 
 import safetyFilter from '../../functions/safety/safetyFilter.js';
 import {numbersIn} from './domainData.js';
+import {callOpenRouter} from './explain.js';
 
 const {isSafe} = safetyFilter;
 
@@ -73,6 +74,36 @@ const SHORT_NAME_EXAMPLES = {
   ms: '"petunjuk perhatian", "petunjuk literasi"',
   zh: '"注意力指标", "读写指标"',
 };
+
+// ---------------------------------------------------------------------------
+// Request settings for the domain call (approved 22 Dec 2026, step 2)
+// ---------------------------------------------------------------------------
+
+// The second model comparison showed hidden thinking (reasoning tokens)
+// using up the whole 600-token limit, so answers were cut off. For this call
+// only: room for three sections, and little thinking. The old
+// single-paragraph call keeps 600 and no reasoning setting. The cut-off guard
+// (finish_reason "length" = failure) and the 6 s timeout are unchanged.
+export const DOMAIN_MAX_TOKENS = 1200;
+export const DOMAIN_REASONING = Object.freeze({effort: 'low'});
+
+/**
+ * Calls OpenRouter for the per-domain explanation. callOpenRouter (explain.js)
+ * is NOT changed: it must stay identical to the original (workerParity test).
+ * This only rewrites max_tokens and adds reasoning in the request it sends,
+ * so the response checks, including the cut-off guard, are the same code.
+ * [reasoning] can be changed by the comparison tool only (development).
+ */
+export function callDomainModel({fetchImpl, reasoning = DOMAIN_REASONING, ...options}) {
+  const send = fetchImpl || ((...args) => fetch(...args));
+  const withDomainSettings = (url, init) => {
+    const body = JSON.parse(init.body);
+    body.max_tokens = DOMAIN_MAX_TOKENS;
+    body.reasoning = {...reasoning};
+    return send(url, {...init, body: JSON.stringify(body)});
+  };
+  return callOpenRouter({...options, fetchImpl: withDomainSettings});
+}
 
 export const MAX_WORDS = 120; // total must be UNDER this (en, ms)
 export const MAX_ZH_CHARS = 240; // total must be UNDER this (zh)

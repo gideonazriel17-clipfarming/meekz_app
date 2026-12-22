@@ -553,6 +553,9 @@ test('real wiring: token checked, both reads as the user, AI asked safely, nothi
     const aiBody = JSON.parse(aiCalls[0].init.body);
     assert.equal(aiBody.model, 'openai/gpt-6-luna');
     assert.deepEqual(aiBody.provider, {data_collection: 'deny'});
+    // Step 2 (22 Dec 2026): room for the answer, little hidden thinking.
+    assert.equal(aiBody.max_tokens, 1200);
+    assert.deepEqual(aiBody.reasoning, {effort: 'low'});
     for (const secret of [token, UID, 'class-1', 'session-secret-1', 'child-secret-1', 'result-secret']) {
       assert.ok(!aiCalls[0].init.body.includes(secret), `${secret.slice(0, 12)} leaked to the AI`);
     }

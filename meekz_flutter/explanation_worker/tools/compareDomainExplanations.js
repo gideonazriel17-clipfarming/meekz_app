@@ -10,7 +10,11 @@
  * failure, and the median time. The data is made up: no child's data is used.
  *
  * Usage (from the meekz_flutter folder):
- *   node explanation_worker/tools/compareDomainExplanations.js <model> [<model> ...] [--out report.md]
+ *   node explanation_worker/tools/compareDomainExplanations.js <model> [<model> ...] [--out report.md] [--reasoning <effort>]
+ *
+ * Requests use the Worker's domain call (callDomainModel: max_tokens 1200,
+ * reasoning effort "low"). --reasoning tries another effort for a test run
+ * only; the Worker itself is not changed by it.
  *
  * Token use (added 22 Dec 2026): for every case the report also lists the
  * thinking (reasoning) tokens, answer tokens, total tokens, OpenRouter's
@@ -27,8 +31,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
-import {AI_TIMEOUT_MS, callOpenRouter} from '../src/explain.js';
-import {buildDomainMessages, validateDomainExplanation} from '../src/domainExplain.js';
+import {AI_TIMEOUT_MS} from '../src/explain.js';
+import {
+  DOMAIN_MAX_TOKENS,
+  DOMAIN_REASONING,
+  buildDomainMessages,
+  callDomainModel,
+  validateDomainExplanation,
+} from '../src/domainExplain.js';
+
+// Efforts OpenRouter lists for the two candidate models (22 Dec 2026).
+const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 const LANGUAGES = ['en', 'ms', 'zh'];
 const MAX_MODELS = 4;
@@ -163,7 +176,7 @@ function listeningFetch(fetchImpl, onAnswer) {
 }
 
 /** One case against one model, exactly as the Worker would run it. */
-export async function runCase({model, apiKey, testCase, fetchImpl = fetch, timeoutMs = AI_TIMEOUT_MS}) {
+export async function runCase({model, apiKey, testCase, fetchImpl = fetch, timeoutMs = AI_TIMEOUT_MS, reasoning = DOMAIN_REASONING}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = Date.now();
@@ -171,7 +184,7 @@ export async function runCase({model, apiKey, testCase, fetchImpl = fetch, timeo
   let tokens = null;
   const listening = listeningFetch(fetchImpl, (json) => { tokens = readTokens(json); });
   try {
-    raw = await callOpenRouter({apiKey, model, messages: testCase.messages, signal: controller.signal, fetchImpl: listening});
+    raw = await callDomainModel({apiKey, model, messages: testCase.messages, signal: controller.signal, fetchImpl: listening, reasoning});
     const checked = validateDomainExplanation(raw, testCase.data, testCase.language);
     return {
       ok: checked.ok,
@@ -247,12 +260,13 @@ function tokenLine(tokens) {
     + `total ${show(tokens.completion)}, finish ${show(tokens.finishReason)}`;
 }
 
-export function formatReport(runs) {
+export function formatReport(runs, {reasoning = DOMAIN_REASONING} = {}) {
   const lines = [
     '# Per-domain explanation: model comparison',
     '',
     `Run: ${new Date().toISOString()}. 4 made-up scenarios x 3 languages per model, with the Worker's prompt, `
-      + `6 s limit, data_collection: deny and all 9 checks (none loosened).`,
+      + `6 s limit, data_collection: deny and all 9 checks (none loosened). `
+      + `Request: max_tokens ${DOMAIN_MAX_TOKENS}, reasoning effort "${reasoning.effort}".`,
     '',
     '| Model | Passed | Median time |',
     '|---|---|---|',
@@ -292,18 +306,34 @@ export function formatReport(runs) {
   return lines.join('\n');
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const models = [];
   let out = null;
+  let reasoning = DOMAIN_REASONING;
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--out') out = argv[++i];
-    else models.push(argv[i]);
+    if (argv[i] === '--out') {
+      out = argv[++i];
+    } else if (argv[i] === '--reasoning') {
+      const effort = argv[++i];
+      if (!EFFORTS.includes(effort)) throw new Error(`--reasoning effort must be one of: ${EFFORTS.join(', ')}`);
+      reasoning = {effort};
+    } else {
+      models.push(argv[i]);
+    }
   }
-  return {models, out};
+  return {models, out, reasoning};
 }
 
 async function main() {
-  const {models, out} = parseArgs(process.argv.slice(2));
+  let parsed;
+  try {
+    parsed = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    console.log(error.message);
+    process.exitCode = 1;
+    return;
+  }
+  const {models, out, reasoning} = parsed;
   if (models.length === 0 || models.length > MAX_MODELS) {
     console.log(`Name 1 to ${MAX_MODELS} OpenRouter models, for example:`);
     console.log('  node explanation_worker/tools/compareDomainExplanations.js openai/gpt-6-luna anthropic/claude-haiku-5.5 --out report.md');
@@ -323,7 +353,7 @@ async function main() {
   for (const model of models) {
     const results = [];
     for (const testCase of cases) {
-      const result = await runCase({model, apiKey, testCase});
+      const result = await runCase({model, apiKey, testCase, reasoning});
       results.push({scenario: testCase.scenario, language: testCase.language, ...result});
       console.log(`${model} ${testCase.id}: ${result.ok ? 'PASS' : `FAIL ${result.reason}${result.domain ? ` (${result.domain})` : ''}`} ${result.latencyMs} ms; ${tokenLine(result.tokens)}`);
     }
@@ -335,7 +365,7 @@ async function main() {
     console.log(`  by language: ${JSON.stringify(s.byLanguage)}`);
   }
   if (out) {
-    fs.writeFileSync(out, formatReport(runs), 'utf8');
+    fs.writeFileSync(out, formatReport(runs, {reasoning}), 'utf8');
     console.log(`\nReport written to ${out}`);
   }
 }

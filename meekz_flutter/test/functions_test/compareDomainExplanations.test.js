@@ -139,3 +139,29 @@ test('the token table holds numbers only: no explanation text, no key', () => {
   // The full report carries the table.
   assert.ok(tool.formatReport(runs).includes(table));
 });
+
+// --- Step 2 settings (22 Dec 2026) ---------------------------------------
+
+test('the tool sends the Worker\'s domain settings: max_tokens 1200, low reasoning', async () => {
+  const testCase = tool.buildCases().find((c) => c.id === 'all_low-en');
+  const bodies = [];
+  const fetchImpl = async (url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return {ok: true, status: 200, json: async () => ({choices: [{finish_reason: 'stop', message: {content: 'x'}}]})};
+  };
+  await tool.runCase({model: 'm', apiKey: 'k', testCase, fetchImpl, timeoutMs: 1000});
+  assert.equal(bodies[0].max_tokens, 1200);
+  assert.deepEqual(bodies[0].reasoning, {effort: 'low'});
+  assert.deepEqual(bodies[0].provider, {data_collection: 'deny'});
+  await tool.runCase({model: 'm', apiKey: 'k', testCase, fetchImpl, timeoutMs: 1000, reasoning: {effort: 'none'}});
+  assert.deepEqual(bodies[1].reasoning, {effort: 'none'});
+});
+
+test('--reasoning picks another effort for a test run; the report says which', () => {
+  assert.deepEqual(tool.parseArgs(['a/b', '--reasoning', 'none', '--out', 'r.md']),
+    {models: ['a/b'], out: 'r.md', reasoning: {effort: 'none'}});
+  assert.deepEqual(tool.parseArgs(['a/b']).reasoning, {effort: 'low'});
+  assert.throws(() => tool.parseArgs(['a/b', '--reasoning', 'huge']), /effort/);
+  const report = tool.formatReport([{model: 'm', results: []}], {reasoning: {effort: 'none'}});
+  assert.match(report, /max_tokens 1200, reasoning effort "none"/);
+});

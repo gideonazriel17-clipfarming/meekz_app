@@ -35,12 +35,16 @@ import {
   AI_TIMEOUT_MS,
   ExplainError,
   buildTemplateResult,
-  callOpenRouter,
   parseClassification,
   parseInput,
 } from './explain.js';
 import {buildDomainData} from './domainData.js';
-import {buildDomainMessages, joinSections, validateDomainExplanation} from './domainExplain.js';
+import {
+  buildDomainMessages,
+  callDomainModel,
+  joinSections,
+  validateDomainExplanation,
+} from './domainExplain.js';
 
 // Request bodies are tiny ({classificationId, sessionId, language}); refuse anything big.
 const MAX_BODY_BYTES = 2048;
@@ -220,7 +224,8 @@ function realDeps(env) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        return await callOpenRouter({
+        // Per-domain call: max_tokens 1200 and low reasoning (step 2).
+        return await callDomainModel({
           apiKey: env.OPENROUTER_API_KEY,
           model: env.OPENROUTER_MODEL,
           messages,

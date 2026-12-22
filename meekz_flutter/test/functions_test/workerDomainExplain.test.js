@@ -399,3 +399,67 @@ test('check 9 runs after checks 1 to 8 (it never hides an earlier failure)', () 
   const text = 'The attention indicator is moderate and the child had no concern at all with 99 taps today.';
   assert.equal(check(withSection('en', 'attention', text)).reason, 'invented_number');
 });
+
+// ---------------------------------------------------------------------------
+// Request settings for the domain call (22 Dec 2026, step 2). The second
+// comparison showed hidden thinking using up all 600 tokens.
+// ---------------------------------------------------------------------------
+
+function recordingFetch(reply) {
+  const requests = [];
+  const fetchImpl = async (url, init) => {
+    requests.push({url, body: JSON.parse(init.body)});
+    return {ok: true, status: 200, json: async () => reply};
+  };
+  return {requests, fetchImpl};
+}
+const stopReply = {choices: [{finish_reason: 'stop', message: {content: 'Some text.'}}]};
+const MESSAGES = [{role: 'user', content: 'facts'}];
+
+test('domain call: max_tokens 1200 and low reasoning; everything else as before', async () => {
+  const {requests, fetchImpl} = recordingFetch(stopReply);
+  const text = await ex.callDomainModel({apiKey: 'k', model: 'vendor/model', messages: MESSAGES, fetchImpl});
+  assert.equal(text, 'Some text.');
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0].body, {
+    model: 'vendor/model',
+    messages: MESSAGES,
+    temperature: 0.3,
+    max_tokens: 1200,
+    provider: {data_collection: 'deny'},
+    reasoning: {effort: 'low'},
+  });
+  assert.equal(ex.DOMAIN_MAX_TOKENS, 1200);
+  assert.deepEqual(ex.DOMAIN_REASONING, {effort: 'low'});
+  assert.ok(Object.isFrozen(ex.DOMAIN_REASONING));
+});
+
+test('domain call: finish_reason "length" is still a failure (cut-off guard unchanged)', async () => {
+  const {fetchImpl} = recordingFetch({choices: [{finish_reason: 'length', message: {content: 'Cut'}}]});
+  await assert.rejects(
+    ex.callDomainModel({apiKey: 'k', model: 'm', messages: MESSAGES, fetchImpl}),
+    /cut off/
+  );
+});
+
+test('domain call: a missing key or model still fails before any request', async () => {
+  const {requests, fetchImpl} = recordingFetch(stopReply);
+  await assert.rejects(ex.callDomainModel({apiKey: '', model: 'm', messages: MESSAGES, fetchImpl}), /OPENROUTER_API_KEY/);
+  assert.equal(requests.length, 0);
+});
+
+test('the old single-paragraph call is unchanged: max_tokens 600, no reasoning setting', async () => {
+  const explain = await import('../../explanation_worker/src/explain.js');
+  const {requests, fetchImpl} = recordingFetch(stopReply);
+  await explain.callOpenRouter({apiKey: 'k', model: 'm', messages: MESSAGES, fetchImpl});
+  assert.equal(requests[0].body.max_tokens, 600);
+  assert.equal('reasoning' in requests[0].body, false);
+  assert.equal(explain.AI_TIMEOUT_MS, 6000);
+});
+
+test('domain call: the comparison tool may try another effort (development only)', async () => {
+  const {requests, fetchImpl} = recordingFetch(stopReply);
+  await ex.callDomainModel({apiKey: 'k', model: 'm', messages: MESSAGES, fetchImpl, reasoning: {effort: 'none'}});
+  assert.deepEqual(requests[0].body.reasoning, {effort: 'none'});
+  assert.equal(requests[0].body.max_tokens, 1200);
+});
