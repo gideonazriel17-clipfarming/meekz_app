@@ -2,7 +2,28 @@
 
 Written 16 December 2026 from a long planning-and-build conversation in Claude chat. The user (Giddy) will continue the work with you in Claude Code. Read this whole file, then read `AGENTS.md` in the repo (it is authoritative and overrides anything here if they conflict), then follow section 12.
 
-## 0a. Status update (21 December 2026, Claude Code): app completion — read this first
+## 0b. Status update (22 December 2026, Claude Code): AI explains each domain — read this first
+
+Branch **`feature/domain-explanations`** (same worktree, `D:\studies related\Meekz\meekz_complete\meekz_flutter`), started from `feature/app-completion` at e161377. **Not pushed, not merged.** The Worker changes are **not deployed** (deploy only after the user says yes to the deploy plan). No Firestore rules change is needed.
+
+**Why:** the 22 Dec phone report showed a template explanation. Cause: the debug APK built on 21 Dec had no `--dart-define=MEEKZ_EXPLANATION_URL`, so the app never called the Worker and fell back to its template. The user then decided: the AI explains the full result, per domain, from how the child actually answered; **no template explanations**.
+
+**What changed:**
+- AGENTS.md (3 lines, approved): templates stay for the referral guidance prompts and the disclaimer; `functions/templates/` is not removed; on AI failure the report shows the indicators, referral guidance prompts, disclaimer, "Explanation unavailable" and "Try again".
+- Go/no-go saves its 30-trial detail (`gameDesign: go_no_go_v1`, hits, missed stars, no-go taps, fast taps, per-trial picture/tapped/time). Scoring is unchanged.
+- Provisional threshold `slowAnswerMs = 5000` (NOT VALIDATED) in `lib/game_content/provisional_thresholds.dart`; the Worker's frozen copy (`explanation_worker/src/provisionalThresholds.js`) is checked against the Dart values by a test.
+- Worker: the app now also sends `sessionId`. The Worker reads the classification and the session's gameResults in parallel with the user's own token, builds per-domain counts (`domainData.js`: items, correct, incorrect, skipped, slow answers, long pauses, average and median seconds, answers before the prompt ended, repeated pairs; for attention: stars shown, tapped and missed, moons and clouds tapped, taps faster than 0.2 s, first-half and second-half average). No name, age, IDs or dates. The model returns JSON `{literacy, numeracy, attention}`, which must pass 8 checks (`domainExplain.js`): json, format, incomplete, language, length (en/ms under 120 words in total; zh under 240 characters), unsafe (safety filter on each section), invented_number (each number must be in that domain's data), indicator_mismatch. The AI is called for every reliability flag, including invalid and inconclusive. On any failure the Worker answers 503 `explanation-unavailable`; the log line `ai_attempt_finished` records only ok, the failed check, the domain and the time taken.
+- App: `AiExplanationClient` reads the three `sections`, accepts only "ai". `ResultSummaryService.generateAiSummary` saves only a valid AI answer under the fixed ID `ai_<classificationId>` (with `domainExplanations` and `classificationId`), so retries never duplicate or call the Worker twice. `getAiSummary` ignores template and rule-based summaries (they are replaced by a new AI request) and AI summaries for an earlier classification; older AI summaries with one explanation are shown as they are.
+- Report: the indicators show at once; "What the results suggest" then shows a heading and the AI section per domain, with a spinner while waiting. On failure or after 8 s: "Explanation unavailable" and "Try again". "Recommended next steps" is now "Referral guidance prompts" (local template text), always shown with the disclaimer. New strings are in `ReportText` in en, ms and zh; ms and zh are DRAFT, and the zh heading for "attention-related task behaviour" (注意力相关的任务行为) is DRAFT pending the Chinese-language teacher's review.
+- `explanation_worker/tools/compareDomainExplanations.js` (new folder, approved; dev only, never deployed): runs 4 scenarios × 3 languages = 12 cases per model through the real prompt and checks, and writes a markdown report. The user runs it with their own key; it has not been run yet.
+
+**Kept on purpose:** `explain.js` and `functions/` (parity tests); `functions/templates/`; the old Dart template-explanation methods (marked NOT USED). These Dart methods are deleted in their own commit only after the phone test passes.
+
+**Results (22 Dec):** see `REPORT_FACTS.md` section 7.
+
+**Open items, in order:** the user runs the model comparison (if luna passes fewer than 12 of 12, stop and decide with the user; no check may be loosened without approval); the user approves the Worker deploy plan and deploys; phone test with the new APK; delete the unused Dart template code; then merge decisions. Still open from 21 Dec: privacy text approval, delete-rules deploy, phone test.
+
+## 0a. Status update (21 December 2026, Claude Code): app completion
 
 Branch **`feature/app-completion`** (worktree `D:\studies related\Meekz\meekz_complete\meekz_flutter`), started from `feature/tap-target-games` at 862bdf4. Pushed to GitHub as a backup only. **Not merged into `develop`**: the user merges only after the phone test passes. Firestore rule changes on this branch are **not deployed** yet (deploy only with the user's approval, then the phone test).
 
@@ -95,7 +116,9 @@ All work is on the `develop` branch (pushed to GitHub as a backup; `main` untouc
 - Branches: `main` is the last known-good state (commit `b3c2049` at the time of writing). The plan is to do new work on a `develop` branch and merge to `main` at stable milestones. Check whether `develop` exists yet.
 - Git hygiene: these local changes are **deliberately uncommitted; leave them out of commits** unless the user decides otherwise: `analysis_options.yaml` (an analyzer exclude list of unknown origin) and generated `linux/`, `macos/`, `windows/` plugin files. Stage specific files, never `git add .`. Windows line-ending warnings are harmless.
 
-## 4b. Architecture of the AI explanation feature (current: Cloudflare Worker)
+## 4b. Architecture of the AI explanation feature (Cloudflare Worker; per-domain version since 22 Dec 2026, see 0b)
+
+The diagram below is the version deployed on 21 Dec. On `feature/domain-explanations` the app also sends `sessionId`, the Worker reads the session's gameResults too, the AI is called for every result, the answer has three `sections`, and there is no template fallback: a failure is a 503 and the report shows "Explanation unavailable" and "Try again".
 
 ```
 App --POST {classificationId, language} + Authorization: Bearer <Firebase ID token>--> Worker
