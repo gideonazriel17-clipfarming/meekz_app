@@ -1,6 +1,7 @@
 /**
  * Per-domain AI explanation (22 Dec 2026): the prompt, reading the model's
- * JSON, and the 8 validation checks approved by the user.
+ * JSON, and the validation checks approved by the user (8 on 22 Dec 2026,
+ * plus check 9 added the same day after the first model comparison).
  *
  * The AI receives the rule-based indicators plus counts of how the child
  * answered (domainData.js) and writes one short section per domain. It never
@@ -20,6 +21,9 @@
  *   7. anti-invention: every number in a section is in that domain's data
  *   8. consistent with the domain's indicator: names its own level word, no
  *      other level word, and no reassurance for moderate or high
+ *   9. names the indicator, never judges the child's performance ("performed
+ *      poorly", 表现较低, "prestasi lemah"), and never shortens the domain
+ *      name ("the attention indicator", 读写指标, "petunjuk literasi")
  */
 
 import safetyFilter from '../../functions/safety/safetyFilter.js';
@@ -41,6 +45,35 @@ export const LEVEL_WORDS = {
   zh: {low: '较低', moderate: '中等', high: '较高', inconclusive: '尚不明确'},
 };
 
+// Full domain names, matching the report headings in ReportText (Malay and
+// Chinese are DRAFT; the Chinese attention name awaits the Chinese-language
+// teacher's review).
+export const DOMAIN_NAMES = {
+  en: {literacy: 'literacy-related', numeracy: 'numeracy-related', attention: 'attention-related task behaviour'},
+  ms: {literacy: 'berkaitan literasi', numeracy: 'berkaitan numerasi', attention: 'tingkah laku tugasan berkaitan perhatian'},
+  zh: {literacy: '读写相关', numeracy: '数学相关', attention: '注意力相关的任务行为'},
+};
+
+/** The exact opening the model must use, e.g. "The literacy-related indicator is low." */
+export function indicatorSentence(language, domain, indicator) {
+  const name = DOMAIN_NAMES[language][domain];
+  const level = LEVEL_WORDS[language][indicator];
+  if (language === 'zh') return `${name}指标为${level}。`;
+  if (language === 'ms') return `Petunjuk ${name} adalah ${level}.`;
+  return `The ${name} indicator is ${level}.`;
+}
+
+const JUDGEMENT_EXAMPLES = {
+  en: '"performed poorly", "did badly", "weak performance"',
+  ms: '"prestasi lemah", "prestasi rendah", "berprestasi rendah"',
+  zh: '"表现较低", "表现较差", "能力较弱"',
+};
+const SHORT_NAME_EXAMPLES = {
+  en: '"the attention indicator", "the literacy indicator"',
+  ms: '"petunjuk perhatian", "petunjuk literasi"',
+  zh: '"注意力指标", "读写指标"',
+};
+
 export const MAX_WORDS = 120; // total must be UNDER this (en, ms)
 export const MAX_ZH_CHARS = 240; // total must be UNDER this (zh)
 const MIN_WORDS = 8;
@@ -58,6 +91,9 @@ export function buildDomainMessages(data, language) {
     'Return only a JSON object with exactly three keys: "literacy", "numeracy", "attention". Each value is one plain-text paragraph of 2 or 3 sentences, about 35 words (Chinese: about 70 characters). All three together must stay under 110 words (Chinese: under 220 characters).',
     'In each paragraph:',
     `- State the indicator for that area using exactly this word: low = "${w.low}", moderate = "${w.moderate}", high = "${w.high}", inconclusive = "${w.inconclusive}". Do not use the other level words anywhere in that paragraph.`,
+    `- Begin each paragraph with exactly this sentence: literacy: "${indicatorSentence(language, 'literacy', data.literacy.indicator)}" numeracy: "${indicatorSentence(language, 'numeracy', data.numeracy.indicator)}" attention: "${indicatorSentence(language, 'attention', data.attention.indicator)}"`,
+    `- Always call the areas by their full names: "${DOMAIN_NAMES[language].literacy}", "${DOMAIN_NAMES[language].numeracy}", "${DOMAIN_NAMES[language].attention}"; never shorten them (never ${SHORT_NAME_EXAMPLES[language]}).`,
+    `- State each level only as "the [full area name] indicator is [level word]", never as a judgement of the child or of how well they performed (never ${JUDGEMENT_EXAMPLES[language]}).${language === 'zh' ? ' Use the form "…相关指标为较低", never "表现较低" or similar.' : ''}`,
     '- Describe how the child did the activity, using only numbers from that area\'s data, written as digits exactly as given. Do not calculate new numbers, percentages or comparisons with other children.',
     '- End with what an adult may want to observe more closely. If the area is not completed, say the activity was not completed and can be done later.',
     '- If reliability is "caution", say gently that the result should be read with care. If reliability is "invalid", say the activity should be repeated before the result is read.',
@@ -202,6 +238,42 @@ const REASSURANCE = {
   zh: ['无需担心', '不用担心', '不必担心', '没有问题', '一切正常'],
 };
 
+// Check 9 patterns. Judgements of performance or ability (any level), and
+// shortened domain names. The full names in DOMAIN_NAMES never match.
+const JUDGEMENT = {
+  en: [
+    /\b(performed|did|scored|coped|managed)\s+(very\s+|quite\s+|rather\s+)?(poorly|badly|weakly)\b/i,
+    /\b(poor|weak|low|bad|below[- ]average)\s+(performance|performer|ability|abilities|skills?)\b/i,
+    /\bperformance\s+(was|is)\s+(very\s+|quite\s+)?(low|poor|weak|bad|moderate|high|inconclusive)\b/i,
+  ],
+  ms: [
+    /\bprestasi(nya)?\s+(anak\s+)?((adalah|ialah|agak|sangat)\s+)?(lemah|rendah|teruk|buruk|kurang\s+baik|kurang\s+memuaskan|tidak\s+memuaskan|sederhana|tinggi)\b/i,
+    /\bberprestasi\s+(rendah|lemah|buruk|teruk)\b/i,
+  ],
+  zh: [
+    /(表现|成绩|能力|水平)(为|是|得|上|方面)?(较低|中等|较高|尚不明确|较差|很差|差|不好|不佳|欠佳|较弱|薄弱|偏弱|落后)/,
+  ],
+};
+const SHORT_NAME = {
+  en: [
+    /\b(literacy|numeracy|attention)\s+indicator\b/i,
+    /\battention[- ]related\s+indicator\b/i,
+  ],
+  ms: [
+    /\b(petunjuk|indikator)\s+(literasi|numerasi|perhatian)\b/i,
+    /\b(petunjuk|indikator)\s+berkaitan\s+perhatian\b/i,
+  ],
+  zh: [
+    /(读写|识字|阅读|数学|数字|数感|计算|注意力?|专注力?)(活动)?的?指标/,
+    /注意力?相关的?指标/,
+  ],
+};
+
+/** Check 9: true if [text] judges performance or shortens a domain name. */
+export function judgesOrShortens(text, language) {
+  return [...JUDGEMENT[language], ...SHORT_NAME[language]].some((pattern) => pattern.test(text));
+}
+
 function matchesIndicator(text, indicator, language) {
   const words = LEVEL_WORDS[language];
   if (!containsLevel(text, words[indicator], language)) return false;
@@ -288,6 +360,9 @@ export function validateDomainExplanation(raw, data, language) {
     if (!matchesIndicator(sections[domain], data[domain].indicator, language)) {
       return fail('indicator_mismatch', domain);
     }
+  }
+  for (const domain of DOMAINS) {
+    if (judgesOrShortens(sections[domain], language)) return fail('judgement_or_short_name', domain);
   }
   return {ok: true, sections};
 }

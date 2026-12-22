@@ -5,7 +5,7 @@
  *
  * It sends 12 test cases (4 scenarios x 3 languages) to each OpenRouter model
  * you name, using the SAME prompt, the SAME 6 second limit, the SAME request
- * settings (data_collection: deny) and the SAME 8 checks as the Worker, then
+ * settings (data_collection: deny) and the SAME 9 checks as the Worker, then
  * reports pass counts per scenario and language, which check failed for each
  * failure, and the median time. The data is made up: no child's data is used.
  *
@@ -252,7 +252,7 @@ export function formatReport(runs) {
     '# Per-domain explanation: model comparison',
     '',
     `Run: ${new Date().toISOString()}. 4 made-up scenarios x 3 languages per model, with the Worker's prompt, `
-      + `6 s limit, data_collection: deny and all 8 checks (none loosened).`,
+      + `6 s limit, data_collection: deny and all 9 checks (none loosened).`,
     '',
     '| Model | Passed | Median time |',
     '|---|---|---|',

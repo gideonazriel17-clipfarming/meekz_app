@@ -46,8 +46,8 @@ const GOOD = {
   },
   zh: {
     literacy: '读写相关指标为较低。孩子在10道题中答对9道，有1次作答较慢。成人可以继续留意孩子阅读日常词语时的信心。',
-    numeracy: '数字相关指标尚不明确，因为这个活动没有完成。可以在孩子准备好时再完成这个活动。',
-    attention: '注意力相关任务行为指标为中等。孩子点了21颗星星中的17颗，也点了4次月亮或云朵，有3次点得很快。请谨慎看待，并留意孩子休息充足时是否更容易停住不点。',
+    numeracy: '数学相关指标为尚不明确，因为这个活动没有完成。可以在孩子准备好时再完成这个活动。',
+    attention: '注意力相关的任务行为指标为中等。孩子点了21颗星星中的17颗，也点了4次月亮或云朵，有3次点得很快。请谨慎看待，并留意孩子休息充足时是否更容易停住不点。',
   },
 };
 
@@ -94,6 +94,31 @@ test('prompt: the approved rules are all present', () => {
   ]) {
     assert.ok(system.includes(phrase), phrase);
   }
+});
+
+test('prompt: each level is stated as "the [full domain name] indicator is [level]"', () => {
+  const en = ex.buildDomainMessages(DATA, 'en')[0].content;
+  assert.ok(en.includes('"The literacy-related indicator is low."'));
+  assert.ok(en.includes('"The numeracy-related indicator is inconclusive."'));
+  assert.ok(en.includes('"The attention-related task behaviour indicator is moderate."'));
+  const ms = ex.buildDomainMessages(DATA, 'ms')[0].content;
+  assert.ok(ms.includes('"Petunjuk berkaitan literasi adalah rendah."'));
+  assert.ok(ms.includes('"Petunjuk tingkah laku tugasan berkaitan perhatian adalah sederhana."'));
+  const zh = ex.buildDomainMessages(DATA, 'zh')[0].content;
+  assert.ok(zh.includes('"读写相关指标为较低。"'));
+  assert.ok(zh.includes('"数学相关指标为尚不明确。"'));
+  assert.ok(zh.includes('"注意力相关的任务行为指标为中等。"'));
+});
+
+test('prompt: full domain names always, and never a judgement of the child', () => {
+  const en = ex.buildDomainMessages(DATA, 'en')[0].content;
+  assert.ok(en.includes('never shorten them'));
+  assert.ok(en.includes('never as a judgement of the child or of how well they performed'));
+  const zh = ex.buildDomainMessages(DATA, 'zh')[0].content;
+  assert.ok(zh.includes('"…相关指标为较低"'));
+  assert.ok(zh.includes('"表现较低"'));
+  const ms = ex.buildDomainMessages(DATA, 'ms')[0].content;
+  assert.ok(ms.includes('"prestasi lemah"'));
 });
 
 test('prompt: no IDs, names or dates can be in it', () => {
@@ -304,4 +329,73 @@ test('check 8: reassurance is allowed for a low indicator', () => {
 test('joinSections gives one text for older readers, in domain order', () => {
   assert.equal(ex.joinSections(GOOD.en), `${GOOD.en.literacy} ${GOOD.en.numeracy} ${GOOD.en.attention}`);
   assert.equal(ex.joinSections(GOOD.zh), `${GOOD.zh.literacy}${GOOD.zh.numeracy}${GOOD.zh.attention}`);
+});
+
+// ---------------------------------------------------------------------------
+// Check 9 (22 Dec 2026): name the indicator, never judge the child's
+// performance; always the full domain name.
+// ---------------------------------------------------------------------------
+
+// Real sections from the 22 Dec 2026 comparison run (openai/gpt-6-luna) that
+// passed checks 1 to 8 but judged performance or shortened the domain name.
+const REAL_FAILING = [
+  ['zh', '识字活动表现较低，30题中答对28题、答错1题、跳过1题；结果请谨慎看待。成人可继续留意听清题目后选择答案的情况。'],
+  ['zh', '注意活动表现中等，21颗星中点了17颗、漏掉4颗；9个非星星图形中点了4个，结果请谨慎看待。成人可继续留意看到不同图形时的点击情况。'],
+  ['zh', '读写指标为尚不明确。活动未完成，可稍后重做；应先重做再阅读结果，成人可留意孩子理解题目和选择答案的过程。'],
+  ['zh', '注意力指标为尚不明确。活动未完成，可稍后重做；应先重做再阅读结果，成人可留意孩子区分星星、月亮和云朵的过程。'],
+  ['en', 'The literacy indicator is inconclusive; the activity was not completed and should be repeated before the result is read. It can be done later, with an adult observing how the instructions and tapping activity go.'],
+  ['en', 'The attention indicator is inconclusive; the activity was not completed and should be repeated before the result is read. It can be done later, with an adult observing how the instructions and tapping activity go.'],
+  ['ms', 'Petunjuk literasi ialah belum muktamad; aktiviti mengetik jawapan tidak diselesaikan. Aktiviti boleh dibuat kemudian dan perlu diulang sebelum hasil dibaca; orang dewasa boleh memerhati cara arahan difahami.'],
+  ['ms', 'Petunjuk perhatian ialah belum muktamad; aktiviti mengetik bintang tidak diselesaikan. Aktiviti boleh dibuat kemudian dan perlu diulang sebelum hasil dibaca; orang dewasa boleh memerhati pilihan ketikan.'],
+];
+
+test('check 9: the real failing sentences from the 22 Dec run are refused', () => {
+  for (const [language, text] of REAL_FAILING) {
+    assert.equal(ex.judgesOrShortens(text, language), true, text);
+  }
+});
+
+test('check 9: the good sections in all three languages pass', () => {
+  for (const language of ['en', 'ms', 'zh']) {
+    assert.deepEqual(check(GOOD[language], language).ok, true, language);
+    for (const domain of ex.DOMAINS) {
+      assert.equal(ex.judgesOrShortens(GOOD[language][domain], language), false, `${language} ${domain}`);
+    }
+  }
+});
+
+test('check 9: judging performance is refused in each language', () => {
+  const cases = [
+    ['en', 'literacy', 'The literacy-related indicator is low, although the child performed poorly on 1 item. An adult may keep noticing reading.'],
+    ['en', 'literacy', 'The literacy-related indicator is low. The child did badly on 1 slow answer, and an adult may keep noticing this.'],
+    ['en', 'attention', 'The attention-related task behaviour indicator is moderate. Their performance was weak with 4 moons or clouds tapped, so please read this with care.'],
+    ['ms', 'literacy', 'Petunjuk berkaitan literasi adalah rendah. Prestasi lemah pada 1 soalan, dan orang dewasa boleh terus memerhati anak.'],
+    ['zh', 'attention', '注意力相关的任务行为指标为中等。孩子表现较差，点了4次月亮或云朵，请谨慎看待并留意孩子的情况。'],
+  ];
+  for (const [language, domain, text] of cases) {
+    const result = check(withSection(language, domain, text), language);
+    assert.deepEqual(result, {ok: false, reason: 'judgement_or_short_name', domain}, text);
+  }
+});
+
+test('check 9: a shortened domain name is refused in each language', () => {
+  const cases = [
+    ['en', 'attention', 'The attention indicator is moderate. The child tapped 17 of 21 stars and 4 moons or clouds, so please read this with care.'],
+    ['en', 'attention', 'The attention-related indicator is moderate. The child tapped 17 of 21 stars and 4 moons or clouds, so please read this with care.'],
+    ['en', 'literacy', 'The literacy indicator is low. The child answered 9 of 10 items correctly, and an adult may keep noticing reading.'],
+    ['en', 'numeracy', 'The numeracy indicator is inconclusive because this activity was not completed. It can be done later.'],
+    ['ms', 'literacy', 'Petunjuk literasi adalah rendah. Anak menjawab 9 daripada 10 soalan dengan betul dan orang dewasa boleh terus memerhati.'],
+    ['ms', 'attention', 'Petunjuk berkaitan perhatian adalah sederhana. Anak menekan 17 daripada 21 bintang, jadi sila baca keputusan ini dengan berhati-hati.'],
+    ['zh', 'literacy', '读写指标为较低。孩子在10道题中答对9道，成人可以继续留意孩子阅读日常词语时的信心。'],
+    ['zh', 'attention', '注意力相关指标为中等。孩子点了21颗星星中的17颗，请谨慎看待并留意孩子的情况。'],
+  ];
+  for (const [language, domain, text] of cases) {
+    const result = check(withSection(language, domain, text), language);
+    assert.deepEqual(result, {ok: false, reason: 'judgement_or_short_name', domain}, text);
+  }
+});
+
+test('check 9 runs after checks 1 to 8 (it never hides an earlier failure)', () => {
+  const text = 'The attention indicator is moderate and the child had no concern at all with 99 taps today.';
+  assert.equal(check(withSection('en', 'attention', text)).reason, 'invented_number');
 });
