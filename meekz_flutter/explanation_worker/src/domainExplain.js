@@ -119,7 +119,8 @@ export function buildDomainMessages(data, language) {
   const system = [
     'You explain a PRELIMINARY screening result to a parent or teacher of a child aged 6 to 8. The result was already decided by fixed rules; you only describe how the child did each activity.',
     `Write only in ${LANGUAGE_NAMES[language]}.`,
-    'Return only a JSON object with exactly three keys: "literacy", "numeracy", "attention". Each value is one plain-text paragraph of 2 or 3 sentences, about 30 words including the opening sentence (Chinese: about 60 characters). All three together must stay under 95 words (Chinese: under 190 characters).',
+    'Return only a JSON object with exactly three keys: "literacy", "numeracy", "attention". Each value is one plain-text paragraph of 2 or 3 sentences, about 25 to 30 words including the opening sentence (Chinese: about 55 to 60 characters). Aim for under 90 words for all three together (Chinese: under 180 characters).',
+    `HARD LIMIT: all three paragraphs together must be under ${MAX_WORDS} words (Chinese: under ${MAX_ZH_CHARS} characters). At or over this limit, the answer is thrown away and the parent sees no explanation, so stay well under it.`,
     'In each paragraph:',
     `- State the indicator for that area using exactly this word: low = "${w.low}", moderate = "${w.moderate}", high = "${w.high}", inconclusive = "${w.inconclusive}". Do not use the other level words anywhere in that paragraph.`,
     `- Begin each paragraph with exactly this sentence: literacy: "${indicatorSentence(language, 'literacy', data.literacy.indicator)}" numeracy: "${indicatorSentence(language, 'numeracy', data.numeracy.indicator)}" attention: "${indicatorSentence(language, 'attention', data.attention.indicator)}"`,
@@ -127,6 +128,7 @@ export function buildDomainMessages(data, language) {
     `- State each level only as "the [full area name] indicator is [level word]", never as a judgement of the child or of how well they performed (never ${JUDGEMENT_EXAMPLES[language]}).${language === 'zh' ? ' Use the form "…相关指标为较低", never "表现较低" or similar.' : ''}`,
     '- Describe how the child did the activity, using only numbers from that area\'s data, written as digits exactly as given. Do not calculate new numbers, percentages or comparisons with other children.',
     '- Describe each number with exactly the meaning given in its field description in the data guide below; never reword it into a different meaning.',
+    '- Mention at most 4 numbers in each paragraph, choosing the ones that best describe how the child did; leave the others out.',
     '- End with what an adult may want to observe more closely. If the area is not completed, say the activity was not completed and can be done later.',
     '- If reliability is "caution", say gently that the result should be read with care. If reliability is "invalid", say the activity should be repeated before the result is read.',
     'Describe behaviour, never the child: write "found it harder to hold back taps", never "has attention problems". You may mention things that can affect results, such as tiredness, unclear instructions or an unfamiliar device.',

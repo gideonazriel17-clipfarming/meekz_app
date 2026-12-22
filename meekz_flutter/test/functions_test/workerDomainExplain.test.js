@@ -82,7 +82,9 @@ test('prompt: the approved rules are all present', () => {
   for (const phrase of [
     'PRELIMINARY screening result',
     'exactly three keys: "literacy", "numeracy", "attention"',
-    'under 95 words',
+    'under 90 words for all three together',
+    'HARD LIMIT',
+    'at most 4 numbers in each paragraph',
     'Do not use the other level words anywhere in that paragraph',
     'written as digits exactly as given',
     'If reliability is "caution"',
@@ -121,14 +123,25 @@ test('prompt: full domain names always, and never a judgement of the child', () 
   assert.ok(ms.includes('"prestasi lemah"'));
 });
 
-test('prompt: length targets sit well under the checks (option A, 22 Dec 2026)', () => {
-  const en = ex.buildDomainMessages(DATA, 'en')[0].content;
-  assert.ok(en.includes('about 30 words including the opening sentence'));
-  assert.ok(en.includes('All three together must stay under 95 words (Chinese: under 190 characters)'));
-  assert.ok(en.includes('Chinese: about 60 characters'));
-  // The checks themselves are unchanged.
+test('prompt: targets sit well under the hard limits, and the hard limits are stated (A2, 22 Dec 2026)', () => {
+  for (const language of ['en', 'ms', 'zh']) {
+    const system = ex.buildDomainMessages(DATA, language)[0].content;
+    assert.ok(system.includes('about 25 to 30 words including the opening sentence (Chinese: about 55 to 60 characters)'), language);
+    assert.ok(system.includes('Aim for under 90 words for all three together (Chinese: under 180 characters)'), language);
+    assert.ok(system.includes('HARD LIMIT: all three paragraphs together must be under 120 words (Chinese: under 240 characters).'), language);
+    assert.ok(system.includes('the answer is thrown away and the parent sees no explanation'), language);
+    assert.ok(!system.includes('95 words') && !system.includes('190 characters'), `old targets gone (${language})`);
+  }
+  // The checks themselves are unchanged (option B, loosening, is not approved).
   assert.equal(ex.MAX_WORDS, 120);
   assert.equal(ex.MAX_ZH_CHARS, 240);
+});
+
+test('prompt: at most 4 numbers in each paragraph, the ones that best describe how the child did (A2)', () => {
+  for (const language of ['en', 'ms', 'zh']) {
+    const system = ex.buildDomainMessages(DATA, language)[0].content;
+    assert.ok(system.includes('- Mention at most 4 numbers in each paragraph, choosing the ones that best describe how the child did; leave the others out.'), language);
+  }
 });
 
 test('prompt: each number keeps exactly the meaning of its field', () => {
