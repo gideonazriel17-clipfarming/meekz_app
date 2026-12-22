@@ -49,8 +49,10 @@ The AI-assisted component explains rule-based screening outputs only. It does no
 6. Never modify the safety filter in functions/safety/safetyFilter.js
    without an explicit instruction that specifically names that file.
 
-7. Never remove, disable, or bypass the template fallback system in functions/templates/.
-   The app must always be able to produce a result without calling OpenRouter.
+7. Never remove functions/templates/. Its templates provide the referral guidance prompts
+   and the disclaimer, and the app must always show the rule-based result (indicators,
+   referral guidance prompts, disclaimer) without calling OpenRouter.
+   Explanations are written by the AI only; there is no template explanation (22 Dec 2026).
 
 8. Never store child names, school names, parent contact details, or any PII
    in Firestore result documents.
@@ -103,11 +105,12 @@ The AI-assisted component explains rule-based screening outputs only. It does no
 - The safety filter must block and discard any AI output containing forbidden phrases.
 
 - If the safety filter fails, or if the Worker call times out or errors,
-  the system must silently return the appropriate template fallback.
+  the report shows the indicators, the referral guidance prompts, the disclaimer,
+  "Explanation unavailable" and a "Try again" button.
   The user must never see a raw error, a blank screen, or an unresolved spinner.
 
 - Flutter must apply an 8-second timeout to the Worker call.
-  If no response is received within 8 seconds, use the local template fallback.
+  If no response is received within 8 seconds, show "Explanation unavailable" and "Try again".
 
 - The "source" field (ai or template) must be stored in Firestore for logging only.
   Never display it to the user.
