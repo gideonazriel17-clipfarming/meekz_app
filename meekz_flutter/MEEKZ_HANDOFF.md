@@ -95,7 +95,7 @@ All work is on the `develop` branch (pushed to GitHub as a backup; `main` untouc
 
 ## 2. The project
 
-**Meekz** is a Flutter and Firebase Android app for his Bachelor of Computer Science (Hons) final year project at University of Technology Sarawak (supervisors: Mdm Eileen for FYP1, Dr Michael for FYP2). It is a **non-diagnostic, gamified, multilingual (Bahasa Melayu `ms`, English `en`, Mandarin `zh`) screening prototype** that gives preliminary learning-related risk indicators for Malaysian children aged 6 to 8, reached through a school, teacher, parent pathway. FYP1 covered the core build and documentation. FYP2 covers deployment, Cloud Functions and full UAT.
+**Meekz** is a Flutter and Firebase Android app for his Bachelor of Computer Science (Hons) final year project at University of Technology Sarawak (supervisor: Sir Abdul Wahab; examiner: Dr Siew Ping Yiiong). It is a **non-diagnostic, gamified, multilingual (Bahasa Melayu `ms`, English `en`, Mandarin `zh`) screening prototype** that gives preliminary learning-related risk indicators for Malaysian children aged 6 to 8, reached through a school, teacher, parent pathway. FYP1 covered the core build and documentation. FYP2 covers deployment, Cloud Functions and full UAT.
 
 **Locked terminology (use exactly; no synonyms anywhere in app or report):**
 - Risk indicators: `low`, `moderate`, `high`, `inconclusive` only. Never "medium".
@@ -226,7 +226,7 @@ Proposed design (full spec: "Meekz Game Content Specification (Draft v0.1)", a C
 - Audio options: (A) recorded adult voice, about 100 clips; (B) pre-generated synthetic voice files, checked for ms and zh (recommended); (C) on-device text-to-speech (fallback only; voice availability varies by phone).
 - Engineering steps: content layer with one item bank per language; read language from the session; option shuffling and repeated-pair scheduler; audio playback, instructions and practice flow; go/no-go widget; metric mapping; tests (content integrity, scheduler, metric mapping, go/no-go maths); localise the rest of the UI.
 
-**Update 17 Dec 2026:** the user approved audio option B, the `lib/game_content/` folder, the go/no-go mapping and the revised random-flag rule, and Dr Michael approved the scope change. Built (pure logic, tested, not wired into the screen): item banks (en; ms and zh marked DRAFT, zh literacy skills pending a Chinese-language teacher), option shuffling, repeated-pair scheduler with explicit pair IDs, `provisional_thresholds.dart`, question-item random flag, go/no-go trials/scoring/balanced accuracy. Finding: `saveGameResult` and the classifier both compute accuracy as correct/total, so balanced accuracy cannot reach the classifier without a change in `lib/classification/` (needs explicit instruction). Not started: audio package (ask first), wiring into `game_screen.dart`, practice flow UI, UI localisation.
+**Update 17 Dec 2026:** the user approved audio option B, the `lib/game_content/` folder, the go/no-go mapping and the revised random-flag rule, and the supervisor (Sir Abdul Wahab) approved the scope change. Built (pure logic, tested, not wired into the screen): item banks (en; ms and zh marked DRAFT, zh literacy skills pending a Chinese-language teacher), option shuffling, repeated-pair scheduler with explicit pair IDs, `provisional_thresholds.dart`, question-item random flag, go/no-go trials/scoring/balanced accuracy. Finding: `saveGameResult` and the classifier both compute accuracy as correct/total, so balanced accuracy cannot reach the classifier without a change in `lib/classification/` (needs explicit instruction). Not started: audio package (ask first), wiring into `game_screen.dart`, practice flow UI, UI localisation.
 
 **Decisions (user, 17 Dec 2026): how go/no-go reaches the classifier.**
 - **`lib/classification/` is not changed.** Balanced accuracy stays a computed, stored but **unscored** metric. When the go/no-go screen is wired in, save it as its own field (for example `balancedAccuracy`) next to the existing fields. The `gameResults` create rule checks required fields but has no `hasOnly` list, so an extra field is accepted without a rules change.
@@ -240,7 +240,7 @@ Proposed design (full spec: "Meekz Game Content Specification (Draft v0.1)", a C
 3. A reaction time of exactly 200 ms is **not** "under 200 ms"; a share of exactly 20% (fast taps) or 80% (no-go taps) **does** reach the threshold.
 4. A skipped question makes its repeated pair **incomplete**, not a mismatch; skips and practice answers never count as "answered before the audio ended".
 
-**Do not implement until the user confirms:** audio approach and permission to add an audio package; permission to add a game content folder; the go/no-go metric mapping and the revised random-flag rule (this touches how results feed `RiskClassificationService`; any change inside `lib/classification/` needs explicit instruction and a matching Chapter 3 update); Dr Michael's approval of the scope change; ethics and school access for UAT.
+**Do not implement until the user confirms:** audio approach and permission to add an audio package; permission to add a game content folder; the go/no-go metric mapping and the revised random-flag rule (this touches how results feed `RiskClassificationService`; any change inside `lib/classification/` needs explicit instruction and a matching Chapter 3 update); the supervisor's (Sir Abdul Wahab's) approval of the scope change; ethics and school access for UAT.
 
 ## 9. Other pending work (in rough priority order)
 
@@ -272,5 +272,5 @@ Proposed design (full spec: "Meekz Game Content Specification (Draft v0.1)", a C
 1. Read `AGENTS.md` fully and this file. Run `git status`, `git log --oneline -10` and `git branch -a`; check whether `develop` exists.
 2. Run `npm ci` in `functions`, then the Node tests, `flutter pub get`, `flutter analyze` and `flutter test`. Report the real results, especially anything the chat assistant could not verify.
 3. Summarise for the user, in plain language, where things stand and what you will do next.
-4. Ask the user (do not assume): whether Blaze is upgraded and the CLI installed; whether Dr Michael has approved the scope change; the audio approach; and permission for the new folder and package in section 8.
+4. Ask the user (do not assume): whether Blaze is upgraded and the CLI installed; whether the supervisor (Sir Abdul Wahab) has approved the scope change; the audio approach; and permission for the new folder and package in section 8.
 5. Proceed with section 7 (deployment) while the section 8 decisions are pending, then start section 8 in small, tested steps, committing to `develop` after each step.
