@@ -307,6 +307,45 @@ test('check 7: ordinals and "first/second half" are not counts', () => {
   assert.equal(check(zh, 'zh').ok, true);
 });
 
+// Real answer from comparison run 4 (22 Dec 2026, anthropic/claude-haiku-5.5,
+// invalid_nothing_usable, Chinese). It was refused only because 一次 in
+// 重新进行一次 ("do it again once") was read as the number 1.
+const NOTHING_USABLE = {
+  reliability: 'invalid', overall: 'inconclusive',
+  literacy: {indicator: 'inconclusive', completed: false},
+  numeracy: {indicator: 'inconclusive', completed: false},
+  attention: {indicator: 'inconclusive', completed: false},
+};
+const REAL_AGAIN_ONCE = '{"literacy":"读写相关指标为尚不明确。该活动未完成，可以稍后再进行。由于本次记录的可靠性为无效，建议先重新进行一次，再解读结果。","numeracy":"数学相关指标为尚不明确。该活动未完成，可以稍后再进行。由于本次记录的可靠性为无效，建议先重新进行一次，再解读结果。","attention":"注意力相关的任务行为指标为尚不明确。该活动未完成，可以稍后再进行。由于本次记录的可靠性为无效，建议先重新进行一次，再解读结果。"}';
+
+test('check 7: "do it again once" (再一次, 重新进行一次) is not the number 1', () => {
+  const result = check(REAL_AGAIN_ONCE, 'zh', NOTHING_USABLE);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  for (const phrase of ['再一次', '再做一次', '再试一次', '重新进行一次', '重做一次', '稍后再进行一次']) {
+    assert.deepEqual(ex.numbersInText(`可以${phrase}。`, 'zh'), [], phrase);
+  }
+});
+
+test('check 7: every other 一次 is still 1, and invented numbers are still refused', () => {
+  assert.deepEqual(ex.numbersInText('有一次点击很快。', 'zh'), [1]);
+  assert.deepEqual(ex.numbersInText('可以再做三次。', 'zh'), [3]);
+  assert.deepEqual(ex.numbersInText('可以重新进行1次。', 'zh'), [1]);
+  // The nothing-usable data has no numbers at all, so each of these is invented.
+  for (const [from, to] of [
+    ['该活动未完成', '该活动有一次答错'],
+    ['重新进行一次', '重新进行三次'],
+    ['重新进行一次', '重新进行1次'],
+  ]) {
+    const sections = JSON.parse(REAL_AGAIN_ONCE);
+    sections.literacy = sections.literacy.replace(from, to);
+    const result = check(sections, 'zh', NOTHING_USABLE);
+    assert.equal(result.reason, 'invented_number', to);
+    assert.equal(result.domain, 'literacy', to);
+  }
+  // And in the main case: 五次 is not in the attention data.
+  assert.equal(check(withSection('zh', 'attention', GOOD.zh.attention.replace('有3次', '有五次')), 'zh').reason, 'invented_number');
+});
+
 // ---------------------------------------------------------------------------
 // Check 8: consistent with the domain's indicator
 // ---------------------------------------------------------------------------

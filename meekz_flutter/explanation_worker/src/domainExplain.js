@@ -211,6 +211,11 @@ const ZH_DIGITS = {零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 
 // A Chinese numeral directly before a counting word (三次, 二十一颗); not an
 // ordinal (第一).
 const ZH_COUNT = /(?<!第)([零一二两三四五六七八九十]+)(?=[个次道题颗秒项处张])/g;
+// "Do it again once" (再一次, 再做一次, 重新进行一次, 重试一次) is advice, not a
+// count from the data, so 一次 there is not read as the number 1. Every other
+// 一次 (有一次点击很快) is still 1, and digits are always read. Added 22 Dec 2026
+// after a real answer was refused for 重新进行一次.
+const ZH_AGAIN_ONCE = /(?:再|重新|重)(?:做|进行|试|玩|完成|开始)?一次/g;
 
 function chineseNumeral(s) {
   if (s.includes('十')) {
@@ -226,7 +231,8 @@ export function numbersInText(text, language) {
   if (language === 'en') found.push(...englishNumbers(text));
   if (language === 'ms') found.push(...malayNumbers(text));
   if (language === 'zh') {
-    for (const match of text.matchAll(ZH_COUNT)) found.push(chineseNumeral(match[1]));
+    const counted = text.replace(ZH_AGAIN_ONCE, '，');
+    for (const match of counted.matchAll(ZH_COUNT)) found.push(chineseNumeral(match[1]));
   }
   return found.filter((n) => Number.isFinite(n));
 }
