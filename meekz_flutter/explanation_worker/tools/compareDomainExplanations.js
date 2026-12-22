@@ -48,12 +48,12 @@ const MAX_MODELS = 4;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const FULL_LOW_LITERACY = {
-  indicator: 'low', completed: true, itemsScored: 30, correct: 28, incorrect: 1, skipped: 1,
+  indicator: 'low', completed: true, itemsScored: 30, correctAnswers: 28, incorrectAnswers: 1, skipped: 1,
   slowAnswers: 2, slowAnswerSeconds: 5, longPauses: 0, averageSeconds: 2.3, medianSeconds: 2.1,
   answersBeforePromptEnded: 0, repeatedPairs: 6, repeatedPairsAnsweredDifferently: 0,
 };
 const FULL_LOW_NUMERACY = {
-  indicator: 'low', completed: true, itemsScored: 30, correct: 27, incorrect: 2, skipped: 1,
+  indicator: 'low', completed: true, itemsScored: 30, correctAnswers: 27, incorrectAnswers: 2, skipped: 1,
   slowAnswers: 3, slowAnswerSeconds: 5, longPauses: 0, averageSeconds: 2.8, medianSeconds: 2.5,
   answersBeforePromptEnded: 1, repeatedPairs: 6, repeatedPairsAnsweredDifferently: 1,
 };
@@ -67,7 +67,7 @@ export const SCENARIOS = [
       numeracy: FULL_LOW_NUMERACY,
       attention: {
         indicator: 'low', completed: true, starsShown: 21, starsTapped: 20, starsMissed: 1,
-        moonsAndCloudsShown: 9, moonsAndCloudsTapped: 1, tapsFasterThanLimit: 0, fastTapLimitSeconds: 0.2,
+        moonsAndCloudsShown: 9, moonsAndCloudsTapped: 1, fastTapsOnAnyPicture: 0, fastTapLimitSeconds: 0.2,
         longPauses: 0, averageSeconds: 0.6, medianSeconds: 0.6, firstHalfAverageSeconds: 0.6,
         secondHalfAverageSeconds: 0.6,
       },
@@ -81,7 +81,7 @@ export const SCENARIOS = [
       numeracy: FULL_LOW_NUMERACY,
       attention: {
         indicator: 'moderate', completed: true, starsShown: 21, starsTapped: 17, starsMissed: 4,
-        moonsAndCloudsShown: 9, moonsAndCloudsTapped: 4, tapsFasterThanLimit: 3, fastTapLimitSeconds: 0.2,
+        moonsAndCloudsShown: 9, moonsAndCloudsTapped: 4, fastTapsOnAnyPicture: 3, fastTapLimitSeconds: 0.2,
         longPauses: 1, averageSeconds: 0.6, medianSeconds: 0.5, firstHalfAverageSeconds: 0.5,
         secondHalfAverageSeconds: 0.7,
       },
@@ -92,7 +92,7 @@ export const SCENARIOS = [
     data: {
       reliability: 'caution', overall: 'moderate',
       literacy: {
-        indicator: 'moderate', completed: true, itemsScored: 30, correct: 20, incorrect: 7, skipped: 3,
+        indicator: 'moderate', completed: true, itemsScored: 30, correctAnswers: 20, incorrectAnswers: 7, skipped: 3,
         slowAnswers: 6, slowAnswerSeconds: 5, longPauses: 1, averageSeconds: 3.9, medianSeconds: 3.4,
         answersBeforePromptEnded: 2, repeatedPairs: 6, repeatedPairsAnsweredDifferently: 2,
       },
@@ -222,6 +222,36 @@ function countBy(results, key) {
   return out;
 }
 
+/** The three sections of an answer: the checked ones, or the raw JSON if it parses. */
+function answerSections(result) {
+  if (result.sections) return result.sections;
+  if (typeof result.raw !== 'string') return null;
+  try {
+    const parsed = JSON.parse(result.raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const values = Object.values(parsed);
+      if (values.length > 0 && values.every((v) => typeof v === 'string')) return parsed;
+    }
+  } catch {
+    // Not JSON (for example a timeout message): no length.
+  }
+  return null;
+}
+
+/** Total answer length: words (en, ms) or characters without spaces (zh). */
+function answerSize(result) {
+  const sections = answerSections(result);
+  if (!sections) return null;
+  const values = Object.values(sections);
+  if (result.language === 'zh') return values.join('').replace(/\s/g, '').length;
+  return values.join(' ').split(/\s+/).filter(Boolean).length;
+}
+
+function largest(values) {
+  const found = values.filter((v) => v !== null);
+  return found.length ? Math.max(...found) : null;
+}
+
 export function summarise(run) {
   const results = run.results;
   return {
@@ -229,6 +259,9 @@ export function summarise(run) {
     passed: results.filter((r) => r.ok).length,
     total: results.length,
     medianMs: median(results.map((r) => r.latencyMs)),
+    slowestMs: largest(results.map((r) => r.latencyMs)),
+    longestWords: largest(results.filter((r) => r.language !== 'zh').map(answerSize)),
+    longestZhChars: largest(results.filter((r) => r.language === 'zh').map(answerSize)),
     byScenario: countBy(results, 'scenario'),
     byLanguage: countBy(results, 'language'),
     failures: results.filter((r) => !r.ok)
@@ -268,12 +301,16 @@ export function formatReport(runs, {reasoning = DOMAIN_REASONING} = {}) {
       + `6 s limit, data_collection: deny and all 9 checks (none loosened). `
       + `Request: max_tokens ${DOMAIN_MAX_TOKENS}, reasoning effort "${reasoning.effort}".`,
     '',
-    '| Model | Passed | Median time |',
-    '|---|---|---|',
+    'Longest answer = all three sections together (checks: under 120 words; Chinese under 240 characters).',
+    '',
+    '| Model | Passed | Median time | Slowest time | Longest answer (en/ms) | Longest answer (zh) |',
+    '|---|---|---|---|---|---|',
   ];
   const summaries = runs.map(summarise);
+  const show = (value, unit) => (value === null || value === undefined ? '-' : `${value} ${unit}`);
   for (const s of summaries) {
-    lines.push(`| ${s.model} | ${s.passed}/${s.total} | ${s.medianMs === null ? '-' : `${s.medianMs} ms`} |`);
+    lines.push(`| ${s.model} | ${s.passed}/${s.total} | ${show(s.medianMs, 'ms')} | ${show(s.slowestMs, 'ms')} | `
+      + `${show(s.longestWords, 'words')} | ${show(s.longestZhChars, 'characters')} |`);
   }
   for (const s of summaries) {
     lines.push('', `## ${s.model}`, '', '| Scenario | Passed |', '|---|---|');
@@ -360,7 +397,8 @@ async function main() {
     runs.push({model, results});
   }
   for (const s of runs.map(summarise)) {
-    console.log(`\n${s.model}: ${s.passed}/${s.total} passed, median ${s.medianMs} ms`);
+    console.log(`\n${s.model}: ${s.passed}/${s.total} passed, median ${s.medianMs} ms, slowest ${s.slowestMs} ms, `
+      + `longest ${s.longestWords ?? '-'} words (en/ms), ${s.longestZhChars ?? '-'} characters (zh)`);
     console.log(`  by scenario: ${JSON.stringify(s.byScenario)}`);
     console.log(`  by language: ${JSON.stringify(s.byLanguage)}`);
   }

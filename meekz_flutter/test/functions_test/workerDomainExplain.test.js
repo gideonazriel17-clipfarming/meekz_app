@@ -19,7 +19,7 @@ const DATA = {
   reliability: 'caution',
   overall: 'moderate',
   literacy: {
-    indicator: 'low', completed: true, itemsScored: 10, correct: 9, incorrect: 1,
+    indicator: 'low', completed: true, itemsScored: 10, correctAnswers: 9, incorrectAnswers: 1,
     skipped: 0, slowAnswers: 1, slowAnswerSeconds: 5, longPauses: 0, averageSeconds: 2.1,
     medianSeconds: 1.8, answersBeforePromptEnded: 0, repeatedPairs: 3,
     repeatedPairsAnsweredDifferently: 0,
@@ -27,7 +27,7 @@ const DATA = {
   numeracy: {indicator: 'inconclusive', completed: false},
   attention: {
     indicator: 'moderate', completed: true, starsShown: 21, starsTapped: 17, starsMissed: 4,
-    moonsAndCloudsShown: 9, moonsAndCloudsTapped: 4, tapsFasterThanLimit: 3,
+    moonsAndCloudsShown: 9, moonsAndCloudsTapped: 4, fastTapsOnAnyPicture: 3,
     fastTapLimitSeconds: 0.2, longPauses: 1, averageSeconds: 0.6, medianSeconds: 0.5,
     firstHalfAverageSeconds: 0.5, secondHalfAverageSeconds: 0.7,
   },
@@ -82,7 +82,7 @@ test('prompt: the approved rules are all present', () => {
   for (const phrase of [
     'PRELIMINARY screening result',
     'exactly three keys: "literacy", "numeracy", "attention"',
-    'under 110 words',
+    'under 95 words',
     'Do not use the other level words anywhere in that paragraph',
     'written as digits exactly as given',
     'If reliability is "caution"',
@@ -119,6 +119,27 @@ test('prompt: full domain names always, and never a judgement of the child', () 
   assert.ok(zh.includes('"表现较低"'));
   const ms = ex.buildDomainMessages(DATA, 'ms')[0].content;
   assert.ok(ms.includes('"prestasi lemah"'));
+});
+
+test('prompt: length targets sit well under the checks (option A, 22 Dec 2026)', () => {
+  const en = ex.buildDomainMessages(DATA, 'en')[0].content;
+  assert.ok(en.includes('about 30 words including the opening sentence'));
+  assert.ok(en.includes('All three together must stay under 95 words (Chinese: under 190 characters)'));
+  assert.ok(en.includes('Chinese: about 60 characters'));
+  // The checks themselves are unchanged.
+  assert.equal(ex.MAX_WORDS, 120);
+  assert.equal(ex.MAX_ZH_CHARS, 240);
+});
+
+test('prompt: each number keeps exactly the meaning of its field', () => {
+  const en = ex.buildDomainMessages(DATA, 'en')[0].content;
+  assert.ok(en.includes('Describe each number with exactly the meaning given in its field description'));
+  assert.ok(en.includes('correctAnswers = items answered correctly (write "28 correct", never "answered 28")'));
+  assert.ok(en.includes('fastTapsOnAnyPicture = taps quicker than fastTapLimitSeconds on ANY picture'));
+  assert.ok(en.includes('never describe them as taps on moons or clouds only'));
+  for (const old of [' correct,', ' incorrect,', 'tapsFasterThanLimit']) {
+    assert.ok(!en.includes(old), old);
+  }
 });
 
 test('prompt: no IDs, names or dates can be in it', () => {

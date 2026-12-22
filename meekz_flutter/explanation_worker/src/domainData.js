@@ -84,8 +84,8 @@ function questionDetail(result) {
 
   const out = {
     itemsScored: scored.length,
-    correct,
-    incorrect: answered.length - correct,
+    correctAnswers: correct,
+    incorrectAnswers: answered.length - correct,
     skipped: scored.length - answered.length,
     slowAnswers: times.filter((ms) => ms >= thresholds.slowAnswerMs).length,
     slowAnswerSeconds: thresholds.slowAnswerMs / 1000,
@@ -122,7 +122,8 @@ function goNoGoDetail(result) {
     starsMissed: stars.filter((t) => t.tapped !== true).length,
     moonsAndCloudsShown: others.length,
     moonsAndCloudsTapped: others.filter((t) => t.tapped === true).length,
-    tapsFasterThanLimit: trials.filter(
+    // Counted on ANY picture (stars, moons and clouds together).
+    fastTapsOnAnyPicture: trials.filter(
       (t) => t.tapped === true && isNumber(t.reactionTimeMs) && t.reactionTimeMs < thresholds.goNoGoFastTapMs,
     ).length,
     fastTapLimitSeconds: thresholds.goNoGoFastTapMs / 1000,
@@ -161,8 +162,8 @@ function questionTotals(result) {
   const {totalQuestions: total, correctAnswers: correct, incorrectAnswers: incorrect} = result;
   if (isNumber(total) && isNumber(correct) && isNumber(incorrect) && correct + incorrect <= total) {
     out.itemsScored = total;
-    out.correct = correct;
-    out.incorrect = incorrect;
+    out.correctAnswers = correct;
+    out.incorrectAnswers = incorrect;
     out.skipped = total - correct - incorrect;
   }
   if (isNumber(result.inactivityCount)) out.longPauses = result.inactivityCount;

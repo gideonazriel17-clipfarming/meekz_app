@@ -74,8 +74,8 @@ test('literacy: counts and timings from the stored trials', () => {
     indicator: 'low',
     completed: true,
     itemsScored: 6,
-    correct: 4,
-    incorrect: 1,
+    correctAnswers: 4,
+    incorrectAnswers: 1,
     skipped: 1,
     slowAnswers: 2,
     slowAnswerSeconds: 5,
@@ -98,7 +98,7 @@ test('attention: stars, moons and clouds, fast taps and the two halves', () => {
     starsMissed: 2,
     moonsAndCloudsShown: 4,
     moonsAndCloudsTapped: 2,
-    tapsFasterThanLimit: 1,
+    fastTapsOnAnyPicture: 1,
     fastTapLimitSeconds: 0.2,
     longPauses: 0,
     averageSeconds: 0.5,
@@ -158,12 +158,26 @@ test('an older question result without trials uses its totals only', () => {
     indicator: 'inconclusive',
     completed: true,
     itemsScored: 10,
-    correct: 6,
-    incorrect: 3,
+    correctAnswers: 6,
+    incorrectAnswers: 3,
     skipped: 1,
     longPauses: 0,
     averageSeconds: 3.5,
   });
+});
+
+test('fast taps are counted on ANY picture: stars, moons and clouds together', () => {
+  const fast = {
+    ...ATTENTION,
+    trials: [gng('star', true, 150), gng('moon', true, 120), gng('cloud', true, 190), gng('star', true, 600)],
+  };
+  assert.equal(data.buildDomainData(FACTS, [fast]).attention.fastTapsOnAnyPicture, 3);
+});
+
+test('the field names say what they mean (22 Dec 2026, run 3)', () => {
+  const d = data.buildDomainData(FACTS, [LITERACY, ATTENTION]);
+  for (const old of ['correct', 'incorrect']) assert.equal(old in d.literacy, false, old);
+  assert.equal('tapsFasterThanLimit' in d.attention, false);
 });
 
 test('an unfinished saved result says completed: false', () => {

@@ -165,3 +165,26 @@ test('--reasoning picks another effort for a test run; the report says which', (
   const report = tool.formatReport([{model: 'm', results: []}], {reasoning: {effort: 'none'}});
   assert.match(report, /max_tokens 1200, reasoning effort "none"/);
 });
+
+// --- Longest answer and slowest time (22 Dec 2026) -----------------------
+
+test('the summary gives the slowest time and the longest answer (words; Chinese characters)', () => {
+  const run = {
+    model: 'm',
+    results: [
+      {scenario: 'a', language: 'en', ok: true, latencyMs: 100,
+        sections: {literacy: 'one two three', numeracy: 'four five', attention: 'six'}},
+      {scenario: 'a', language: 'ms', ok: false, reason: 'length', latencyMs: 900,
+        raw: JSON.stringify({literacy: 'satu dua tiga empat', numeracy: 'lima', attention: 'enam tujuh'})},
+      {scenario: 'a', language: 'zh', ok: true, latencyMs: 300,
+        sections: {literacy: '读写相关指标', numeracy: '数学', attention: '注意。'}},
+      {scenario: 'b', language: 'en', ok: false, reason: 'timeout', latencyMs: 6000, raw: 'This operation was aborted'},
+    ],
+  };
+  const s = tool.summarise(run);
+  assert.equal(s.slowestMs, 6000);
+  assert.equal(s.longestWords, 7);
+  assert.equal(s.longestZhChars, 11);
+  const report = tool.formatReport([run]);
+  assert.match(report, /\| m \| 2\/4 \| 600 ms \| 6000 ms \| 7 words \| 11 characters \|/);
+});
