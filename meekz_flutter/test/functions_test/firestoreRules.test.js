@@ -48,6 +48,8 @@ function encodeFields(doc) {
   for (const [key, value] of Object.entries(doc)) {
     if (Array.isArray(value)) {
       fields[key] = {arrayValue: {values: value.map((v) => ({stringValue: v}))}};
+    } else if (value !== null && typeof value === 'object') {
+      fields[key] = {mapValue: encodeFields(value)};
     } else if (typeof value === 'boolean') {
       fields[key] = {booleanValue: value};
     } else if (typeof value === 'number') {
@@ -151,6 +153,36 @@ test('a signed-out caller cannot create a summary', {skip}, async () => {
 
 test('summaryId must match the document ID', {skip}, async () => {
   assert.equal(await create('resultSummaries', 'other-id', summary(), OWNER), DENIED);
+});
+
+// The per-domain AI summary the app saves since 22 Dec 2026: fixed ID
+// ai_<classificationId>, plus classificationId and domainExplanations.
+function domainSummary(overrides = {}) {
+  return summary({
+    summaryId: 'ai_c1',
+    classificationId: 'c1',
+    domainExplanations: {
+      literacy: 'Literacy section.',
+      numeracy: 'Numeracy section.',
+      attention: 'Attention section.',
+    },
+    ...overrides,
+  });
+}
+
+test('owner can CREATE a per-domain AI summary under ai_<classificationId>', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 'ai_c1', domainSummary(), OWNER), ALLOWED);
+  assert.equal(await read('resultSummaries', 'ai_c1', OWNER), ALLOWED);
+});
+
+test('a saved per-domain AI summary cannot be overwritten (no duplicates, no edits)', {skip}, async () => {
+  assert.equal(await create('resultSummaries', 'ai_c1', domainSummary(), OWNER), ALLOWED);
+  assert.equal(
+    await replace('resultSummaries', 'ai_c1',
+      domainSummary({domainExplanations: {literacy: 'x.', numeracy: 'y.', attention: 'z.'}}), OWNER),
+    DENIED
+  );
+  assert.equal(await read('resultSummaries', 'ai_c1', STRANGER), DENIED);
 });
 
 // --- resultSummaries: update and delete ----------------------------------
