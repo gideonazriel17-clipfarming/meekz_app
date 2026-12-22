@@ -158,6 +158,26 @@ double balancedAccuracy({
 
 enum GoNoGoFlagReason { fastTaps, noGoTaps }
 
+/// One scored trial as stored in gameResults `trials` (no child details).
+/// Kept for the report explanation only; it is not scored.
+class GoNoGoTrialRecord {
+  const GoNoGoTrialRecord({
+    required this.stimulus,
+    required this.tapped,
+    this.reactionTimeMs,
+  });
+
+  final GoNoGoStimulus stimulus;
+  final bool tapped;
+  final int? reactionTimeMs;
+
+  Map<String, Object?> toMap() => {
+        'picture': stimulus.name,
+        'tapped': tapped,
+        'reactionTimeMs': reactionTimeMs,
+      };
+}
+
 /// Scored go/no-go results, mapped onto the existing gameResults fields.
 class GoNoGoMetrics {
   const GoNoGoMetrics({
@@ -172,6 +192,7 @@ class GoNoGoMetrics {
     required this.inactivityCount,
     required this.fastTaps,
     required this.flagReasons,
+    this.trials = const [],
   });
 
   final int goTrials;
@@ -192,6 +213,20 @@ class GoNoGoMetrics {
   /// Taps (on any scored trial) faster than the provisional threshold.
   final int fastTaps;
   final List<GoNoGoFlagReason> flagReasons;
+
+  /// Each scored trial in play order, for the report explanation. Unscored.
+  final List<GoNoGoTrialRecord> trials;
+
+  /// Extra gameResults fields for the report explanation. They are NOT
+  /// scored: the classifier reads only the existing fields.
+  Map<String, Object> extraFields() => {
+        'gameDesign': 'go_no_go_v1',
+        'hits': hits,
+        'missedStars': omissions,
+        'noGoTaps': commissions,
+        'fastTaps': fastTaps,
+        'trials': [for (final t in trials) t.toMap()],
+      };
 
   // ── The approved mapping onto gameResults fields ──────────────────────
   int get totalQuestions => goTrials + noGoTrials;
@@ -269,10 +304,16 @@ GoNoGoMetrics scoreGoNoGo({
   var hits = 0, omissions = 0, commissions = 0, correctRejections = 0;
   var fastTaps = 0, repeatedErrors = 0, hitTimeTotal = 0;
   bool? previousNoGoTapped;
+  final records = <GoNoGoTrialRecord>[];
 
   for (final trial in scored) {
     final response = byTrial[trial.index];
     final tapped = response?.tapped ?? false;
+    records.add(GoNoGoTrialRecord(
+      stimulus: trial.stimulus,
+      tapped: tapped,
+      reactionTimeMs: tapped ? response!.reactionTimeMs : null,
+    ));
     if (tapped && response!.reactionTimeMs! < ProvisionalThresholds.goNoGoFastTapMs) {
       fastTaps++;
     }
@@ -326,5 +367,6 @@ GoNoGoMetrics scoreGoNoGo({
     inactivityCount: inactivityCount,
     fastTaps: fastTaps,
     flagReasons: reasons,
+    trials: List.unmodifiable(records),
   );
 }

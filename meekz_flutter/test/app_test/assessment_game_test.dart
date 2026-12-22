@@ -91,6 +91,19 @@ void main() {
           unorderedEquals(['literacy', 'numeracy', 'attention']));
     });
 
+    testWidgets('the attention result also stores its trial detail (unscored)',
+        (tester) async {
+      seedSession(fs, 's1');
+      await pumpMeekz(tester, fs, location: _game('s1', 'attention'));
+      await finishAttention(tester);
+      final saved = fs.table('gameResults').values.single;
+      expect(saved['gameDesign'], 'go_no_go_v1');
+      expect(saved['hits'], 22);
+      expect(saved['missedStars'], 2);
+      expect(saved['noGoTaps'], 1);
+      expect(saved['missedPrompts'], 2, reason: 'scored fields unchanged');
+    });
+
     testWidgets('an earlier activity makes no classification (B1)',
         (tester) async {
       seedSession(fs, 's1');

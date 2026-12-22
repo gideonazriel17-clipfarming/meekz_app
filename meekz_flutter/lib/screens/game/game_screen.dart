@@ -171,6 +171,8 @@ class _GameScreenState extends ConsumerState<GameScreen> {
           // Stored for description only; the classifier scores `accuracy`
           // (correct / total). User decision, 17 Dec 2026.
           balancedAccuracy: m.accuracy,
+          // Trial detail for the report explanation (unscored).
+          extraFields: m.extraFields(),
         ));
   }
 

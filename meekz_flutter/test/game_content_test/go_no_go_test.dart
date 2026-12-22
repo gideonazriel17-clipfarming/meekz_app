@@ -191,6 +191,43 @@ void main() {
       expect(m.repeatedErrors, 1);
     });
 
+    test('keeps each scored trial, in order, for the report (unscored)', () {
+      expect(m.trials, hasLength(10));
+      expect(m.trials.first.stimulus, GoNoGoStimulus.star);
+      expect(m.trials.first.tapped, isTrue);
+      expect(m.trials.first.reactionTimeMs, 400);
+      expect(m.trials[4].tapped, isFalse, reason: 'correct rejection');
+      expect(m.trials[4].reactionTimeMs, isNull);
+    });
+
+    test('extraFields: trial detail and counts, no child details', () {
+      expect(m.extraFields(), {
+        'gameDesign': 'go_no_go_v1',
+        'hits': 4,
+        'missedStars': 2,
+        'noGoTaps': 3,
+        'fastTaps': 0,
+        'trials': [
+          {'picture': 'star', 'tapped': true, 'reactionTimeMs': 400},
+          {'picture': 'star', 'tapped': true, 'reactionTimeMs': 500},
+          {'picture': 'moon', 'tapped': true, 'reactionTimeMs': 250},
+          {'picture': 'star', 'tapped': true, 'reactionTimeMs': 600},
+          {'picture': 'cloud', 'tapped': false, 'reactionTimeMs': null},
+          {'picture': 'star', 'tapped': false, 'reactionTimeMs': null},
+          {'picture': 'moon', 'tapped': true, 'reactionTimeMs': 350},
+          {'picture': 'star', 'tapped': true, 'reactionTimeMs': 300},
+          {'picture': 'star', 'tapped': false, 'reactionTimeMs': null},
+          {'picture': 'cloud', 'tapped': true, 'reactionTimeMs': 450},
+        ],
+      });
+    });
+
+    test('extraFields never replace a scored gameResults field', () {
+      final scoredFields = m.toGameResultFields().keys.toSet()
+        ..addAll(['accuracy', 'completed', 'completionRate']);
+      expect(m.extraFields().keys.toSet().intersection(scoredFields), isEmpty);
+    });
+
     test('toGameResultFields uses the saveGameResult parameter names', () {
       expect(m.toGameResultFields(), {
         'totalQuestions': 10,
@@ -216,6 +253,23 @@ void main() {
       expect(m.averageResponseTimeMs, 500);
       expect(m.accuracy, 1.0);
       expect(m.randomResponseFlag, isFalse);
+    });
+
+    test('practice trials are not kept in the trial detail', () {
+      final trials = [
+        const GoNoGoTrial(
+            index: 0, stimulus: GoNoGoStimulus.moon, isPractice: true),
+        ...trialsFrom('SM').map((t) => GoNoGoTrial(
+            index: t.index + 1, stimulus: t.stimulus, isPractice: false)),
+      ];
+      final m = scoreGoNoGo(
+        trials: trials,
+        responses: [tap(0, 300), tap(1, 150), noTap(2)],
+        inactivityCount: 0,
+      );
+      expect(m.trials.map((t) => t.stimulus),
+          [GoNoGoStimulus.star, GoNoGoStimulus.moon]);
+      expect(m.extraFields()['fastTaps'], 1);
     });
 
     test('practice trials are never scored', () {
