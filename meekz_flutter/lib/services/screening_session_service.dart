@@ -81,6 +81,45 @@ class ScreeningSessionService {
     return ScreeningSession.fromFirestore(data);
   }
 
+  /// All of [childId]'s sessions, newest first. Sorted here instead of
+  /// orderBy, so no Firestore index is needed.
+  Future<List<ScreeningSession>> getSessionsForChild({
+    required String userId,
+    required String childId,
+  }) async {
+    final snapshot = await _sessions
+        .where('userId', isEqualTo: userId)
+        .where('childId', isEqualTo: childId)
+        .get();
+    final sessions = snapshot.docs
+        .map((doc) => ScreeningSession.fromFirestore(doc.data()))
+        .toList()
+      ..sort((a, b) {
+        final x = a.createdAt ?? a.startedAt;
+        final y = b.createdAt ?? b.startedAt;
+        if (x == null || y == null) {
+          return x == y ? 0 : (x == null ? -1 : 1);
+        }
+        return y.compareTo(x);
+      });
+    return sessions;
+  }
+
+  /// The newest session for [childId] that is not finished or discarded.
+  Future<ScreeningSession?> getOpenSessionForChild({
+    required String userId,
+    required String childId,
+  }) async {
+    final sessions =
+        await getSessionsForChild(userId: userId, childId: childId);
+    for (final session in sessions) {
+      if (session.isOpen) {
+        return session;
+      }
+    }
+    return null;
+  }
+
   Future<void> markSessionInProgress({
     required String userId,
     required String sessionId,

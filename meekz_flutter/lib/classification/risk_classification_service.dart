@@ -85,14 +85,28 @@ class RiskClassificationService {
     final snapshot = await _classifications
         .where('userId', isEqualTo: userId)
         .where('sessionId', isEqualTo: sessionId)
-        .limit(1)
         .get();
 
     if (snapshot.docs.isEmpty) {
       return null;
     }
 
-    return RiskClassification.fromFirestore(snapshot.docs.first.data());
+    // Newest first (approved change, 21 Dec 2026). Sessions saved earlier
+    // can hold one classification per finished domain; the newest covers
+    // every domain. Sorted here instead of orderBy, so no Firestore index
+    // is needed. A missing createdAt (write not yet confirmed) is newest.
+    final classifications = snapshot.docs
+        .map((doc) => RiskClassification.fromFirestore(doc.data()))
+        .toList()
+      ..sort((a, b) {
+        final x = a.createdAt;
+        final y = b.createdAt;
+        if (x == null || y == null) {
+          return x == y ? 0 : (x == null ? -1 : 1);
+        }
+        return y.compareTo(x);
+      });
+    return classifications.first;
   }
 
   Future<RiskClassification> recalculateClassification({

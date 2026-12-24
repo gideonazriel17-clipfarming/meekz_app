@@ -1,0 +1,20 @@
+# Meekz explanation Worker (Cloudflare Workers, free plan).
+#
+# NO SECRETS IN THIS FILE. The OpenRouter key is a Worker secret, set once with
+#   npx wrangler secret put OPENROUTER_API_KEY
+# (typed at a hidden prompt). For local `wrangler dev`, put it in
+# explanation_worker/.dev.vars, which is git-ignored.
+
+name = "meekz-explanation"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# The safety filter and templates are imported from ../functions as CommonJS;
+# wrangler's bundler converts them.
+
+[vars]
+# Chosen after the model comparison (comparison.md, comparison2.md).
+OPENROUTER_MODEL = "openai/gpt-6-luna"
+# ID tokens must be issued for this Firebase project, and the Worker reads
+# this project's Firestore.
+FIREBASE_PROJECT_ID = "fyp1-80266"

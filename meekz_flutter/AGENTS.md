@@ -13,11 +13,11 @@ The AI-assisted component explains rule-based screening outputs only. It does no
 ## Hard Rules — Never Violate Under Any Circumstance
 
 1. Never call OpenRouter or any external AI API directly from Flutter.
-   All AI calls must go through Firebase Cloud Functions only.
+   All AI calls must go through the Cloudflare Worker in explanation_worker/ only.
 
 2. Never hardcode API keys, secrets, or credentials in any file.
-   Use Firebase environment config or Google Secret Manager only.
-   The OPENROUTER_API_KEY must only be accessed via process.env inside Cloud Functions.
+   Use Cloudflare Worker secrets only.
+   The OPENROUTER_API_KEY must only be accessed as a Worker secret (env.OPENROUTER_API_KEY) inside the Cloudflare Worker, set with wrangler secret put.
 
 3. Never send the following data to OpenRouter or any external API:
    - Child full name
@@ -49,8 +49,10 @@ The AI-assisted component explains rule-based screening outputs only. It does no
 6. Never modify the safety filter in functions/safety/safetyFilter.js
    without an explicit instruction that specifically names that file.
 
-7. Never remove, disable, or bypass the template fallback system in functions/templates/.
-   The app must always be able to produce a result without calling OpenRouter.
+7. Never remove functions/templates/. Its templates provide the referral guidance prompts
+   and the disclaimer, and the app must always show the rule-based result (indicators,
+   referral guidance prompts, disclaimer) without calling OpenRouter.
+   Explanations are written by the AI only; there is no template explanation (22 Dec 2026).
 
 8. Never store child names, school names, parent contact details, or any PII
    in Firestore result documents.
@@ -88,9 +90,9 @@ The AI-assisted component explains rule-based screening outputs only. It does no
 ## AI Explanation Rules
 
 - The AI explanation flow is:
-  Flutter → Firebase Cloud Function → OpenRouter → Safety Filter → Firestore
+  Flutter → Cloudflare Worker → OpenRouter → Safety Filter → back to Flutter → Firestore (written by the app as the owner)
 
-- The Cloud Function must validate all inputs before calling OpenRouter.
+- The Worker must verify the caller's Firebase ID token and validate all inputs before calling OpenRouter.
 
 - The AI prompt must instruct the model to:
   - Respond only in the selectedLanguage field
@@ -102,12 +104,13 @@ The AI-assisted component explains rule-based screening outputs only. It does no
 
 - The safety filter must block and discard any AI output containing forbidden phrases.
 
-- If the safety filter fails, or if the Cloud Function call times out or errors,
-  the system must silently return the appropriate template fallback.
+- If the safety filter fails, or if the Worker call times out or errors,
+  the report shows the indicators, the referral guidance prompts, the disclaimer,
+  "Explanation unavailable" and a "Try again" button.
   The user must never see a raw error, a blank screen, or an unresolved spinner.
 
-- Flutter must apply an 8-second timeout to the Cloud Function call.
-  If no response is received within 8 seconds, use the local template fallback.
+- Flutter must apply an 8-second timeout to the Worker call.
+  If no response is received within 8 seconds, show "Explanation unavailable" and "Try again".
 
 - The "source" field (ai or template) must be stored in Firestore for logging only.
   Never display it to the user.
@@ -133,8 +136,11 @@ meekz/
 │       ├── en.js              ← English fallback templates
 │       ├── ms.js              ← Bahasa Melayu fallback templates
 │       └── zh.js              ← Mandarin fallback templates
+├── explanation_worker/        ← Cloudflare Worker that calls OpenRouter. Imports functions/safety and functions/templates; does not copy them.
 ├── test/
 │   ├── classification_test/   ← Unit tests for rule-based classification
+│   ├── game_content_test/     ← Unit tests for lib/game_content/ (item banks, scheduler, flags, go/no-go)
+│   ├── app_test/              ← Service and screen tests for lib/services/ and lib/screens/, with hand-written fakes (no test packages)
 │   └── functions_test/        ← Tests for Cloud Function behaviour
 └── .env.example               ← Lists required environment variables. No real values.
 ```
@@ -179,6 +185,7 @@ The result summary screen must never display:
 
 - After any change to lib/classification/, run all tests in test/classification_test/.
 - After any change to functions/, run all tests in test/functions_test/.
+- After any change to explanation_worker/, run all tests in test/functions_test/.
 - Do not mark a task as complete if any test fails.
 - If a test file does not exist yet for the area being modified, create it before completing the task.
 

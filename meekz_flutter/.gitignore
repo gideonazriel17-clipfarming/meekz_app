@@ -34,3 +34,9 @@ Thumbs.db
 functions/.env.local
 functions/.secret.local
 functions/.runtimeconfig.json
+
+# Cloudflare Worker: local secrets file, build cache and packages
+.dev.vars
+.dev.vars.*
+explanation_worker/.wrangler/
+explanation_worker/node_modules/

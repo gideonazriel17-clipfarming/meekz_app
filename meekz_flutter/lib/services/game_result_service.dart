@@ -31,6 +31,8 @@ class GameResultService {
     required bool completed,
     double? completionRate,
     double? consistencyScore,
+    double? balancedAccuracy,
+    Map<String, Object?>? extraFields,
   }) async {
     _validateMetrics(
       totalQuestions: totalQuestions,
@@ -42,11 +44,72 @@ class GameResultService {
       repeatedErrors: repeatedErrors,
     );
 
-    final accuracy = correctAnswers / totalQuestions;
     final doc = _gameResults.doc();
 
     await doc.set({
-      'resultId': doc.id,
+      ...buildGameResultDocument(
+        resultId: doc.id,
+        userId: userId,
+        sessionId: sessionId,
+        childId: childId,
+        domain: domain,
+        gameType: gameType,
+        totalQuestions: totalQuestions,
+        correctAnswers: correctAnswers,
+        incorrectAnswers: incorrectAnswers,
+        averageResponseTimeMs: averageResponseTimeMs,
+        missedPrompts: missedPrompts,
+        inactivityCount: inactivityCount,
+        repeatedErrors: repeatedErrors,
+        randomResponseFlag: randomResponseFlag,
+        completed: completed,
+        completionRate: completionRate,
+        consistencyScore: consistencyScore,
+        balancedAccuracy: balancedAccuracy,
+        extraFields: extraFields,
+      ),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    final snapshot = await doc.get();
+    return GameResult.fromFirestore(snapshot.data()!);
+  }
+
+  /// The gameResults document (without `createdAt`).
+  ///
+  /// `accuracy` is always plain correctAnswers / totalQuestions: this is
+  /// what the rule-based classifier scores. [balancedAccuracy] (go/no-go
+  /// only) is stored as its own field for description; it earns no points
+  /// (user decision, 17 Dec 2026). It is omitted when null.
+  ///
+  /// [extraFields] (tap-target games) adds detail for the report, such as
+  /// error types and response times. It is unscored: the classifier reads
+  /// only the fields above. An extra field may never replace one of them
+  /// ([ArgumentError]).
+  static Map<String, Object?> buildGameResultDocument({
+    required String resultId,
+    required String userId,
+    required String sessionId,
+    required String childId,
+    required ScreeningDomain domain,
+    required String gameType,
+    required int totalQuestions,
+    required int correctAnswers,
+    required int incorrectAnswers,
+    required int averageResponseTimeMs,
+    required int missedPrompts,
+    required int inactivityCount,
+    required int repeatedErrors,
+    required bool randomResponseFlag,
+    required bool completed,
+    double? completionRate,
+    double? consistencyScore,
+    double? balancedAccuracy,
+    Map<String, Object?>? extraFields,
+  }) {
+    final accuracy = correctAnswers / totalQuestions;
+    final document = <String, Object?>{
+      'resultId': resultId,
       'sessionId': sessionId,
       'childId': childId,
       'userId': userId,
@@ -64,11 +127,18 @@ class GameResultService {
       'completed': completed,
       'completionRate': completionRate,
       'consistencyScore': consistencyScore,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-
-    final snapshot = await doc.get();
-    return GameResult.fromFirestore(snapshot.data()!);
+      if (balancedAccuracy != null)
+        'balancedAccuracy':
+            double.parse(balancedAccuracy.toStringAsFixed(4)),
+    };
+    for (final entry in (extraFields ?? const <String, Object?>{}).entries) {
+      if (document.containsKey(entry.key) || entry.key == 'createdAt') {
+        throw ArgumentError.value(
+            entry.key, 'extraFields', 'must not replace an existing field');
+      }
+      document[entry.key] = entry.value;
+    }
+    return document;
   }
 
   Future<List<GameResult>> getResultsForSession({

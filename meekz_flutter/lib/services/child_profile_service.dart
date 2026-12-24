@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/app_enums.dart';
 import '../models/child_profile.dart';
 import 'firestore_paths.dart';
+import 'data_deletion_service.dart';
 import 'meekz_exception.dart';
 
 class ChildProfileService {
@@ -145,6 +146,10 @@ class ChildProfileService {
     final child = await getChildProfile(userId: userId, childId: childId);
     if (!child.isDeleted) {
       throw const MeekzException('Child profile is not deleted.');
+    }
+    // Part of its data may already be gone (see DataDeletionService).
+    if (child.deletionPending) {
+      throw const MeekzException(DeletionText.cannotRestore);
     }
 
     await _children.doc(childId).update({

@@ -54,6 +54,15 @@ service cloud.firestore {
       return value in ['rule_based', 'template'];
     }
 
+    // Generators a NEW summary may record. 'ai' is allowed only when the
+    // owner first creates the summary (the app saves the explanation
+    // Worker's answer). Updates still use validGeneratedBy, so an existing
+    // summary can never be relabelled 'ai', and an 'ai' summary can never be
+    // edited (see the update rule).
+    function validNewGeneratedBy(value) {
+      return value in ['rule_based', 'template', 'ai'];
+    }
+
     function validChildAge(age) {
       return age is int && age >= 6 && age <= 8;
     }
@@ -83,7 +92,8 @@ service cloud.firestore {
         && validRole(request.resource.data.role)
         && request.resource.data.consentAccepted is bool;
 
-      allow delete: if false;
+      // Deleting the account (app completion, 21 Dec 2026): owner only.
+      allow delete: if isOwner(userId);
     }
 
     match /children/{childId} {
@@ -104,7 +114,8 @@ service cloud.firestore {
         && validLanguage(request.resource.data.preferredLanguage)
         && request.resource.data.isDeleted is bool;
 
-      allow delete: if false;
+      // "Delete permanently" and account deletion (21 Dec 2026): owner only.
+      allow delete: if isOwner(resource.data.userId);
     }
 
     match /screeningSessions/{sessionId} {
@@ -126,7 +137,8 @@ service cloud.firestore {
         && request.resource.data.consentConfirmed is bool
         && request.resource.data.domainsCompleted is list;
 
-      allow delete: if false;
+      // "Delete permanently" and account deletion (21 Dec 2026): owner only.
+      allow delete: if isOwner(resource.data.userId);
     }
 
     match /gameResults/{resultId} {
@@ -151,7 +163,8 @@ service cloud.firestore {
         && request.resource.data.completed is bool;
 
       allow update: if false;
-      allow delete: if false;
+      // "Delete permanently" and account deletion (21 Dec 2026): owner only.
+      allow delete: if isOwner(resource.data.userId);
     }
 
     match /riskClassifications/{classificationId} {
@@ -180,7 +193,8 @@ service cloud.firestore {
         && request.resource.data.reasonCodes is list
         && request.resource.data.disclaimer is string;
 
-      allow delete: if false;
+      // "Delete permanently" and account deletion (21 Dec 2026): owner only.
+      allow delete: if isOwner(resource.data.userId);
     }
 
     match /resultSummaries/{summaryId} {
@@ -192,7 +206,7 @@ service cloud.firestore {
         && request.resource.data.childId is string
         && request.resource.data.explanationText is string
         && request.resource.data.recommendationText is string
-        && validGeneratedBy(request.resource.data.generatedBy)
+        && validNewGeneratedBy(request.resource.data.generatedBy)
         && request.resource.data.disclaimer is string;
 
       allow update: if isOwner(resource.data.userId)
@@ -204,7 +218,8 @@ service cloud.firestore {
         && validGeneratedBy(request.resource.data.generatedBy)
         && request.resource.data.disclaimer is string;
 
-      allow delete: if false;
+      // "Delete permanently" and account deletion (21 Dec 2026): owner only.
+      allow delete: if isOwner(resource.data.userId);
     }
   }
 }

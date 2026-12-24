@@ -390,15 +390,18 @@ test('callOpenRouter treats finish_reason "length" as a failure', async () => {
 
 // --- deployment region --------------------------------------------------------
 
-test('the function and the Flutter client use the same region', () => {
+// The app used to call this function; it now calls the Cloudflare Worker
+// (explanation_worker/), and this function is kept only as the tested
+// reference copy (not deployed: the project stays on the Spark plan).
+test('the reference function stays next to Firestore, and the app calls the Worker instead', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const dart = fs.readFileSync(
     path.join(__dirname, '../../lib/services/ai_explanation_client.dart'),
     'utf8'
   );
-  const match = dart.match(/functionsRegion\s*=\s*'([a-z0-9-]+)'/);
-  assert.ok(match, 'functionsRegion not found in the Dart client');
-  assert.deepEqual(index.generateExplanation.__endpoint.region, [match[1]]);
-  assert.equal(match[1], 'asia-southeast1');
+  assert.deepEqual(index.generateExplanation.__endpoint.region, ['asia-southeast1']);
+  assert.ok(!dart.includes('package:cloud_functions'), 'the app must not call Cloud Functions');
+  assert.ok(!dart.includes('httpsCallable'), 'the app must not call Cloud Functions');
+  assert.ok(dart.includes("'MEEKZ_EXPLANATION_URL'"), 'the app reads the Worker address setting');
 });

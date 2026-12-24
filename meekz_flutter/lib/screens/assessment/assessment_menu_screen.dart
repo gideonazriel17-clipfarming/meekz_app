@@ -6,9 +6,9 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../models/app_enums.dart';
 import '../../models/risk_classification.dart';
 import '../../models/screening_session.dart';
-import '../../classification/risk_classification_service.dart';
-import '../../services/screening_session_service.dart';
 import '../../services/app_providers.dart';
+import '../../services/friendly_error.dart';
+import '../../services/meekz_exception.dart';
 import '../../services/app_router.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
@@ -46,17 +46,20 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
       _error = null;
     });
     try {
-      final uid = ref.read(authStateProvider).valueOrNull?.uid;
-      if (uid == null) throw Exception('Not signed in');
+      final uid = ref.read(currentUidProvider);
+      if (uid == null) throw const MeekzException(AssessmentText.signedOut);
 
-      final session = await ScreeningSessionService().getSession(
+      // Also repairs a save that was interrupted after the game result was
+      // stored, so that activity shows as done.
+      final session = await ref.read(sessionProgressServiceProvider).loadSession(
         userId: uid,
         sessionId: widget.sessionId,
       );
       RiskClassification? classification;
       try {
-        classification =
-            await RiskClassificationService().getClassificationForSession(
+        classification = await ref
+            .read(riskClassificationServiceProvider)
+            .getClassificationForSession(
           userId: uid,
           sessionId: widget.sessionId,
         );
@@ -69,33 +72,27 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
         _classification = classification;
       });
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = friendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _completeSession() async {
-    final uid = ref.read(authStateProvider).valueOrNull?.uid;
+    final uid = ref.read(currentUidProvider);
     if (uid == null) return;
 
     setState(() => _loading = true);
     try {
-      await ScreeningSessionService().completeSession(
+      await ref.read(screeningSessionServiceProvider).completeSession(
         userId: uid,
         sessionId: widget.sessionId,
       );
-      if (mounted) {
-        context.pushReplacement(
-          MeekzRoutes.report
-              .replaceAll(':childId', widget.childId)
-              .replaceAll(':sessionId', widget.sessionId),
-        );
-      }
+      if (mounted) _openReport();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e.toString()),
+          content: Text(friendlyErrorMessage(e)),
           backgroundColor: MeekzColors.danger,
         ));
       }
@@ -116,20 +113,31 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
     final session = _session!;
     final completed = session.domainsCompleted;
     final allDone = completed.length == ScreeningDomain.values.length;
+    if (!session.isOpen) {
+      return _ClosedSession(
+        finished: session.status != ScreeningSessionStatus.invalid,
+        onReport: _openReport,
+      );
+    }
 
     return Scaffold(
       backgroundColor: MeekzColors.background,
       appBar: AppBar(
         title: const Text('Assessment'),
+        // Leaving keeps the screening open, so it can be resumed later.
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go(MeekzRoutes.dashboard),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          // Back to where the adult came from (home or the child's screen).
+          onPressed: () => context.canPop()
+              ? context.pop()
+              : context.go(MeekzRoutes.dashboard),
         ),
         actions: [
           TextButton(
-            onPressed: () => _abandonSession(),
+            onPressed: () => _discardSession(),
             child: Text(
-              'Exit',
+              AssessmentText.discard,
               style: GoogleFonts.quicksand(
                   color: MeekzColors.danger, fontWeight: FontWeight.w700),
             ),
@@ -162,7 +170,6 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
                 isDone: isDone,
                 classification: _classification,
                 onStart: () => _startGame(domain),
-                onRedo: () => _startGame(domain),
               ),
             );
           }),
@@ -189,6 +196,26 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
                     GoogleFonts.quicksand(fontSize: 13, color: MeekzColors.muted),
               ),
             ),
+            const SizedBox(height: 6),
+            Center(
+              child: Text(
+                AssessmentText.leaveHint,
+                textAlign: TextAlign.center,
+                style:
+                    GoogleFonts.quicksand(fontSize: 13, color: MeekzColors.muted),
+              ),
+            ),
+            // Phase 3: a partial report, clearly labelled as incomplete.
+            if (completed.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Center(
+                child: TextButton.icon(
+                  onPressed: _endEarly,
+                  icon: const Icon(Icons.flag_outlined),
+                  label: const Text(AssessmentText.endEarly),
+                ),
+              ),
+            ],
           ],
         ],
       ),
@@ -207,39 +234,141 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
     }
   }
 
-  Future<void> _abandonSession() async {
-    final confirm = await showDialog<bool>(
+  void _openReport() {
+    context.pushReplacement(
+      MeekzRoutes.report
+          .replaceAll(':childId', widget.childId)
+          .replaceAll(':sessionId', widget.sessionId),
+    );
+  }
+
+  Future<bool> _ask({
+    required String title,
+    required String message,
+    required String cancel,
+    required String confirm,
+  }) async {
+    final answer = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (context) => AlertDialog(
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MeekzRadius.xl)),
-        title: Text('Exit session?',
+        title: Text(title,
             style: GoogleFonts.quicksand(fontWeight: FontWeight.w800)),
-        content: Text(
-          'Progress will be saved, but this session will be closed. You can start a new session later.',
-          style: GoogleFonts.quicksand(fontSize: 14),
-        ),
+        content: Text(message, style: GoogleFonts.quicksand(fontSize: 14)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Exit', style: TextStyle(color: MeekzColors.danger)),
+            child: Text(confirm, style: TextStyle(color: MeekzColors.danger)),
           ),
         ],
       ),
     );
+    return answer == true;
+  }
 
-    if (confirm == true) {
-      final uid = ref.read(authStateProvider).valueOrNull?.uid;
-      if (uid != null) {
-        await ScreeningSessionService()
-            .markSessionInvalid(userId: uid, sessionId: widget.sessionId);
-      }
+  /// Discards the screening (after asking): it is closed and never makes a
+  /// report. Going back instead keeps it open.
+  Future<void> _discardSession() async {
+    final confirmed = await _ask(
+      title: AssessmentText.discardTitle,
+      message: AssessmentText.discardMessage,
+      cancel: AssessmentText.keep,
+      confirm: AssessmentText.discardConfirm,
+    );
+    final uid = ref.read(currentUidProvider);
+    if (!confirmed || uid == null || !mounted) return;
+    try {
+      await ref
+          .read(sessionProgressServiceProvider)
+          .discard(userId: uid, sessionId: widget.sessionId);
       if (mounted) context.go(MeekzRoutes.dashboard);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(friendlyErrorMessage(e)),
+          backgroundColor: MeekzColors.danger,
+        ));
+      }
     }
+  }
+
+  /// Ends the screening now (after asking) and opens its report, which is
+  /// labelled as incomplete.
+  Future<void> _endEarly() async {
+    final done = _session?.domainsCompleted.length ?? 0;
+    final confirmed = await _ask(
+      title: AssessmentText.endEarlyTitle,
+      message: AssessmentText.endEarlyMessage(done),
+      cancel: AssessmentText.keepPlaying,
+      confirm: AssessmentText.endEarlyConfirm,
+    );
+    final uid = ref.read(currentUidProvider);
+    if (!confirmed || uid == null || !mounted) return;
+    setState(() => _loading = true);
+    try {
+      await ref
+          .read(sessionProgressServiceProvider)
+          .endEarly(userId: uid, sessionId: widget.sessionId);
+      if (mounted) _openReport();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(friendlyErrorMessage(e)),
+          backgroundColor: MeekzColors.danger,
+        ));
+      }
+    }
+  }
+}
+
+/// A screening that is already finished or discarded: nothing to play.
+class _ClosedSession extends StatelessWidget {
+  const _ClosedSession({required this.finished, required this.onReport});
+
+  final bool finished;
+  final VoidCallback onReport;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: MeekzColors.background,
+      appBar: AppBar(
+        title: const Text('Assessment'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => context.go(MeekzRoutes.dashboard),
+        ),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                finished ? AssessmentText.closedFinished : AssessmentText.closedDiscarded,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.quicksand(fontSize: 16, color: MeekzColors.ink),
+              ),
+              const SizedBox(height: 20),
+              if (finished)
+                MeekzButton(
+                  label: AssessmentText.viewReport,
+                  onPressed: onReport,
+                  icon: Icons.bar_chart_rounded,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -326,14 +455,12 @@ class _DomainCard extends StatelessWidget {
     required this.domain,
     required this.isDone,
     required this.onStart,
-    required this.onRedo,
     this.classification,
   });
 
   final ScreeningDomain domain;
   final bool isDone;
   final VoidCallback onStart;
-  final VoidCallback onRedo;
   final RiskClassification? classification;
 
   String get _domainEmoji => switch (domain) {
@@ -433,30 +560,79 @@ class _DomainCard extends StatelessWidget {
 
           const SizedBox(width: 10),
 
-          // CTA button — uses domain accent when not done
-          ElevatedButton(
-            onPressed: isDone ? onRedo : onStart,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: isDone ? _accentBg : _accentColor,
-              foregroundColor: isDone ? _accentColor : Colors.white,
-              minimumSize: const Size(0, 38),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              shape: RoundedRectangleBorder(
+          // Each activity is played once per screening (user decision,
+          // 21 Dec 2026: Redo removed), so a finished one shows Done.
+          if (isDone)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: _accentBg,
                 borderRadius: BorderRadius.circular(MeekzRadius.md),
-                side: isDone
-                    ? BorderSide(color: _accentColor, width: 1.5)
-                    : BorderSide.none,
               ),
-              elevation: 0,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_rounded, size: 16, color: _accentColor),
+                  const SizedBox(width: 4),
+                  Text(
+                    AssessmentText.done,
+                    style: GoogleFonts.quicksand(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: _accentColor),
+                  ),
+                ],
+              ),
+            )
+          else
+            ElevatedButton(
+              onPressed: onStart,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _accentColor,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 38),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(MeekzRadius.md),
+                ),
+                elevation: 0,
+              ),
+              child: Text(
+                'Start',
+                style:
+                    GoogleFonts.quicksand(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
             ),
-            child: Text(
-              isDone ? 'Redo' : 'Start',
-              style:
-                  GoogleFonts.quicksand(fontSize: 14, fontWeight: FontWeight.w700),
-            ),
-          ),
         ],
       ),
     );
   }
+}
+
+/// Text added for app completion (gathered here for localisation later).
+abstract final class AssessmentText {
+  static const done = 'Done';
+  static const signedOut = 'Please sign in again.';
+  static const leaveHint = 'You can leave and come back later. Finished '
+      'activities are saved.';
+  static const discard = 'Discard';
+  static const discardTitle = 'Discard this screening?';
+  static const discardMessage = 'The activities already played in this '
+      'screening will not be used in any report, and it cannot be '
+      'continued. To keep it for later, go back instead.';
+  static const keep = 'Keep it';
+  static const discardConfirm = 'Discard';
+  static const endEarly = 'End early and see report';
+  static const endEarlyTitle = 'End the screening now?';
+  static String endEarlyMessage(int done) =>
+      '$done of 3 activities ${done == 1 ? 'is' : 'are'} done. The report '
+      'will show the activities not done as inconclusive, and this '
+      'screening cannot be continued afterwards.';
+  static const keepPlaying = 'Keep playing';
+  static const endEarlyConfirm = 'End and see report';
+  static const closedFinished = 'This screening is finished.';
+  static const closedDiscarded =
+      'This screening was discarded. Start a new screening from the home '
+      'screen.';
+  static const viewReport = 'View report';
 }
