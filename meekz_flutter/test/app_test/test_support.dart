@@ -242,3 +242,8 @@ Future<void> settle(WidgetTester tester, [int frames = 12]) async {
 /// [key] in English, the language the tests run in.
 String en(AppText key, [Map<String, String> args = const {}]) =>
     appText(LanguageCode.en, key, args);
+
+/// Text in Malay: the fixture sessions start in Malay (seedSession), and
+/// games and reports use the session's language, not the app's.
+String ms(AppText key, [Map<String, String> args = const {}]) =>
+    appText(LanguageCode.ms, key, args);

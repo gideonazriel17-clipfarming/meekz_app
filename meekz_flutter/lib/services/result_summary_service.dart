@@ -8,6 +8,7 @@ import 'ai_explanation_client.dart';
 import 'firestore_paths.dart';
 import 'meekz_exception.dart';
 import 'template_explanation_service.dart';
+import 'app_strings.dart';
 
 class ResultSummaryService {
   ResultSummaryService({
@@ -108,7 +109,7 @@ class ResultSummaryService {
         'createdAt': FieldValue.serverTimestamp(),
       });
     } on FirebaseException {
-      throw const MeekzException('The explanation could not be saved.');
+      throw const MeekzException.text(AppText.errorExplanationNotSaved);
     }
     final snapshot = await doc.get();
     return ResultSummary.fromFirestore(snapshot.data()!);
@@ -304,7 +305,7 @@ class ResultSummaryService {
     final data = snapshot.data();
 
     if (data == null || data['userId'] != userId) {
-      throw const MeekzException('Rule-based classification was not found.');
+      throw const MeekzException.text(AppText.errorClassificationNotFound);
     }
 
     return RiskClassification.fromFirestore(data);

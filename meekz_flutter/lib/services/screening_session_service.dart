@@ -6,6 +6,7 @@ import 'child_profile_service.dart';
 import 'firestore_paths.dart';
 import 'meekz_exception.dart';
 import 'user_service.dart';
+import 'app_strings.dart';
 
 class ScreeningSessionService {
   ScreeningSessionService({
@@ -31,12 +32,12 @@ class ScreeningSessionService {
     required bool consentConfirmed,
   }) async {
     if (!consentConfirmed) {
-      throw const MeekzException('Consent must be provided before screening.');
+      throw const MeekzException.text(AppText.errorConsentMissing);
     }
 
     final userProfile = await _userService.getUserProfile(userId);
     if (!userProfile.consentAccepted) {
-      throw const MeekzException('Adult consent is required before screening.');
+      throw const MeekzException.text(AppText.errorAdultConsentRequired);
     }
 
     final child = await _childProfileService.getChildProfile(
@@ -44,9 +45,7 @@ class ScreeningSessionService {
       childId: childId,
     );
     if (!child.isEligibleForScreening) {
-      throw const MeekzException(
-        'This child profile is not eligible to start screening.',
-      );
+      throw const MeekzException.text(AppText.errorNotEligible);
     }
 
     final doc = _sessions.doc();
@@ -75,7 +74,7 @@ class ScreeningSessionService {
     final data = snapshot.data();
 
     if (data == null || data['userId'] != userId) {
-      throw const MeekzException('Screening session was not found.');
+      throw const MeekzException.text(AppText.errorSessionNotFound);
     }
 
     return ScreeningSession.fromFirestore(data);

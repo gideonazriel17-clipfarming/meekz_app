@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:meekz/models/app_enums.dart';
 import 'package:meekz/screens/auth/privacy_screen.dart';
 import 'package:meekz/services/app_router.dart';
@@ -8,6 +9,7 @@ import 'app_fixtures.dart';
 import 'fake_firestore.dart';
 import 'test_support.dart';
 import 'package:meekz/services/app_strings.dart';
+import 'package:meekz/services/language_preference.dart';
 
 int ownedBy(FakeFirestore fs, String uid) => [
       'children',
@@ -175,6 +177,23 @@ void main() {
       expect(app.path, isIn([MeekzRoutes.onboarding, MeekzRoutes.auth]));
       expect(find.text(en(AppText.accountAccountDeleted)), findsOneWidget);
     });
+  });
+
+  testWidgets(
+      'App language: choosing 中文 switches the screens now and is saved '
+      'on the phone', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpMeekz(tester, fs, location: MeekzRoutes.account);
+    expect(find.text(en(AppText.accountTitle)), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('中文'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('中文'));
+    await settle(tester);
+    expect(find.text(appText(LanguageCode.zh, AppText.accountTitle)),
+        findsOneWidget);
+    expect(find.text(en(AppText.accountTitle)), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(LanguagePreference.storageKey), 'zh');
   });
 
   testWidgets('sign out is on the Account screen', (tester) async {

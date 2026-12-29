@@ -63,7 +63,7 @@ class ChildProfileService {
     final data = snapshot.data();
 
     if (data == null || data['userId'] != userId) {
-      throw const MeekzException('Child profile was not found.');
+      throw const MeekzException.text(AppText.errorChildNotFound);
     }
 
     return ChildProfile.fromFirestore(data);
@@ -81,7 +81,7 @@ class ChildProfileService {
     final existing = await getChildProfile(userId: userId, childId: childId);
 
     if (existing.isDeleted) {
-      throw const MeekzException('Deleted child profiles cannot be updated.');
+      throw const MeekzException.text(AppText.errorChildDeletedNoUpdate);
     }
 
     if (age != null) {
@@ -145,7 +145,7 @@ class ChildProfileService {
   }) async {
     final child = await getChildProfile(userId: userId, childId: childId);
     if (!child.isDeleted) {
-      throw const MeekzException('Child profile is not deleted.');
+      throw const MeekzException.text(AppText.errorChildNotDeleted);
     }
     // Part of its data may already be gone (see DataDeletionService).
     if (child.deletionPending) {
@@ -161,9 +161,7 @@ class ChildProfileService {
 
   void _validateAge(int age) {
     if (age < 6 || age > 8) {
-      throw const MeekzException(
-        'Only children aged 6 to 8 can proceed with screening.',
-      );
+      throw const MeekzException.text(AppText.errorAgeRange);
     }
   }
 }

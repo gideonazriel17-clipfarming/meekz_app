@@ -4,6 +4,7 @@ import '../models/app_enums.dart';
 import '../models/game_result.dart';
 import 'firestore_paths.dart';
 import 'meekz_exception.dart';
+import 'app_strings.dart';
 
 class GameResultService {
   GameResultService({FirebaseFirestore? firestore})
@@ -189,13 +190,11 @@ class GameResultService {
         missedPrompts < 0 ||
         inactivityCount < 0 ||
         repeatedErrors < 0) {
-      throw const MeekzException('Game result metrics cannot be negative.');
+      throw const MeekzException.text(AppText.errorNegativeMetrics);
     }
 
     if (correctAnswers + incorrectAnswers > totalQuestions) {
-      throw const MeekzException(
-        'Correct and incorrect answers cannot exceed total questions.',
-      );
+      throw const MeekzException.text(AppText.errorAnswerCounts);
     }
   }
 }

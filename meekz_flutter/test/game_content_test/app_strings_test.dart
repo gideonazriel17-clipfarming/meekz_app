@@ -84,6 +84,78 @@ void main() {
       }
     });
 
+    test('locked terms are exact in every language', () {
+      // en, ms, zh. Changing any of these needs the supervisor's approval.
+      const locked = <AppText, List<String>>{
+        AppText.levelLow: ['low', 'rendah', '较低'],
+        AppText.levelModerate: ['moderate', 'sederhana', '中等'],
+        AppText.levelHigh: ['high', 'tinggi', '较高'],
+        AppText.levelInconclusive: ['inconclusive', 'belum muktamad', '尚不明确'],
+        AppText.reliabilityValid: ['Reliable', 'Boleh dipercayai', '可靠'],
+        AppText.reliabilityCaution: ['Review needed', 'Perlu disemak', '需要复核'],
+        AppText.reliabilityInvalid: ['Incomplete', 'Tidak lengkap', '不完整'],
+        AppText.domainLiteracy: ['Literacy-related', 'Berkaitan literasi', '读写相关'],
+        AppText.domainNumeracy: ['Numeracy-related', 'Berkaitan numerasi', '数学相关'],
+        AppText.domainAttention: [
+          'Attention-related task behaviour',
+          'Tingkah laku tugasan berkaitan perhatian',
+          '注意力相关的任务行为',
+        ],
+        AppText.referralGuidanceTitle: [
+          'Referral guidance prompts',
+          'Gesaan panduan rujukan',
+          '转介指导提示',
+        ],
+      };
+      const order = [LanguageCode.en, LanguageCode.ms, LanguageCode.zh];
+      locked.forEach((key, words) {
+        for (var i = 0; i < order.length; i++) {
+          expect(appText(order[i], key), words[i],
+              reason: '${order[i].name} ${key.name}');
+        }
+      });
+    });
+
+    test('every level, flag and domain maps to its locked key', () {
+      expect(IndicatorLevel.values.map(levelText), [
+        AppText.levelLow,
+        AppText.levelModerate,
+        AppText.levelHigh,
+        AppText.levelInconclusive,
+      ]);
+      expect(ReliabilityFlag.values.map(reliabilityText), [
+        AppText.reliabilityValid,
+        AppText.reliabilityCaution,
+        AppText.reliabilityInvalid,
+      ]);
+      expect(ScreeningDomain.values.map(domainText), [
+        AppText.domainLiteracy,
+        AppText.domainNumeracy,
+        AppText.domainAttention,
+      ]);
+    });
+
+    test('English uses British spelling', () {
+      const american = [
+        'behavior', 'color', 'counselor', 'center', 'analyze', //
+        'organiz', 'recogniz', 'favorite', 'canceled', 'practiced',
+      ];
+      for (final key in AppText.values) {
+        final text = appText(LanguageCode.en, key).toLowerCase();
+        for (final word in american) {
+          expect(text.contains(word), isFalse,
+              reason: '${key.name}: "$word" in "$text"');
+        }
+      }
+    });
+
+    test('dates follow the language', () {
+      final date = DateTime(2026, 12, 18);
+      expect(formatDate(LanguageCode.en, date), '18 Dec 2026');
+      expect(formatDate(LanguageCode.ms, date), '18 Dis 2026');
+      expect(formatDate(LanguageCode.zh, date), '2026年12月18日');
+    });
+
     test('ms and zh are marked draft, en is not', () {
       expect(appTextIsDraft(LanguageCode.en), isFalse);
       expect(appTextIsDraft(LanguageCode.ms), isTrue);

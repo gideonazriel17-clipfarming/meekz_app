@@ -313,7 +313,12 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
           spacing: 8,
           runSpacing: 4,
           children: [
-            for (final language in LanguageCode.values)
+            // Same order as the welcome screen: English, BM, 中文.
+            for (final language in const [
+              LanguageCode.en,
+              LanguageCode.ms,
+              LanguageCode.zh,
+            ])
               ChoiceChip(
                 label: Text(languageName(language)),
                 selected: context.language == language,

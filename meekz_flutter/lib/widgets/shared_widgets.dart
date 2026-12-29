@@ -164,19 +164,19 @@ class DomainChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, color, bg, emoji) = switch (domain) {
       ScreeningDomain.literacy => (
-          context.tr(AppText.domainShortLiteracy),
+          context.tr(AppText.domainLiteracy),
           MeekzColors.literacy,
           MeekzColors.literacyBg,
           '📚',
         ),
       ScreeningDomain.numeracy => (
-          context.tr(AppText.domainShortNumeracy),
+          context.tr(AppText.domainNumeracy),
           MeekzColors.numeracy,
           MeekzColors.numeracyBg,
           '🔢',
         ),
       ScreeningDomain.attention => (
-          context.tr(AppText.domainShortAttention),
+          context.tr(AppText.domainAttention),
           MeekzColors.attention,
           MeekzColors.attentionBg,
           '🎯',
@@ -610,7 +610,7 @@ class ErrorBody extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             Text(
-              'Something went wrong',
+              context.tr(AppText.errorSomethingWrong),
               style: GoogleFonts.quicksand(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -627,7 +627,7 @@ class ErrorBody extends StatelessWidget {
               SizedBox(
                 width: 200,
                 child: MeekzButton(
-                  label: 'Try Again',
+                  label: context.tr(AppText.tryAgain),
                   onPressed: onRetry,
                   icon: Icons.refresh_rounded,
                 ),

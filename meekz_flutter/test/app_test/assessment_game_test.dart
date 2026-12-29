@@ -69,8 +69,22 @@ void main() {
       expect(find.byType(GoNoGoGame), findsNothing);
     });
 
+    testWidgets(
+        'a game follows the child\'s language, not the app language (zh)',
+        (tester) async {
+      seedSession(fs, 's1', language: 'zh');
+      await pumpMeekz(tester, fs, location: _game('s1', 'attention'));
+      String zh(AppText key) => appText(LanguageCode.zh, key);
+      expect(find.text(zh(AppText.gameStartActivity)), findsOneWidget);
+      expect(find.text(zh(AppText.gameInstructionsAttention)), findsOneWidget);
+      expect(find.text(en(AppText.gameStartActivity)), findsNothing);
+      await tester.tap(find.text(zh(AppText.gameStartActivity)));
+      await settle(tester);
+      expect(find.text(zh(AppText.gameExit)), findsOneWidget);
+    });
+
     Future<void> finishAttention(WidgetTester tester) async {
-      await tester.tap(find.text('Start Activity'));
+      await tester.tap(find.text(ms(AppText.gameStartActivity)));
       await settle(tester);
       tester.widget<GoNoGoGame>(find.byType(GoNoGoGame)).onFinished(_goNoGo);
       await settle(tester);
@@ -120,10 +134,10 @@ void main() {
       await pumpMeekz(tester, fs, location: _game('s1', 'attention'));
       fs.failAfterWrites = 1; // the result saves, the progress update fails
       await finishAttention(tester);
-      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text(ms(AppText.tryAgain)), findsOneWidget);
       expect(fs.count('gameResults'), 1);
       fs.failAfterWrites = null;
-      await tester.tap(find.text('Try again'));
+      await tester.tap(find.text(ms(AppText.tryAgain)));
       await settle(tester);
       expect(fs.count('gameResults'), 1);
       expect(fs.read('screeningSessions', 's1')!['domainsCompleted'],

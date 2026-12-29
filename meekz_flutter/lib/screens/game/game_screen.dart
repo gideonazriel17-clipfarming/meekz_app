@@ -19,6 +19,7 @@ import '../../widgets/shared_widgets.dart';
 import 'go_no_go_game.dart';
 import 'tap_game_session.dart';
 import '../../services/app_strings.dart';
+import '../../widgets/app_language_scope.dart';
 
 // ─── Game Screen ─────────────────────────────────────────────────────────────
 //
@@ -110,14 +111,14 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       });
     } on MeekzException catch (e) {
       if (mounted) {
-        setState(() => _loadProblem = friendlyErrorMessage(e));
+        setState(() => _loadProblem = friendlyErrorMessage(e, context.language));
       }
     } catch (e) {
       // A connection problem says so, and can be retried.
       if (mounted) {
         setState(() {
           _loadProblem =
-              e is FirebaseException ? friendlyErrorMessage(e) : GameText.loadFailed;
+              e is FirebaseException ? friendlyErrorMessage(e, context.language) : context.tr(AppText.gameLoadFailed);
           _canRetryLoad = true;
         });
       }
@@ -271,37 +272,55 @@ class _GameScreenState extends ConsumerState<GameScreen> {
         ScreeningDomain.attention => '🎯',
       };
 
-  String get _domainLabel => switch (_domain) {
-        ScreeningDomain.literacy => 'Literacy',
-        ScreeningDomain.numeracy => 'Numeracy',
-        ScreeningDomain.attention => 'Attention',
-      };
+  String get _domainLabel => _t(domainText(_domain));
 
   String get _activitySize {
     final plan = _tapPlan;
     if (plan != null) {
-      return '${plan.rounds.length} short rounds · ${plan.practiceCount} '
-          'practice + ${plan.scoredSlotCount} turns';
+      return _t(AppText.gameSizeTap, {
+        'rounds': '${plan.rounds.length}',
+        'practice': '${plan.practiceCount}',
+        'turns': '${plan.scoredSlotCount}',
+      });
     }
-    return '${GoNoGoDesign.practice.length} practice + '
-        '${GoNoGoDesign.scoredTrials} pictures · about 1 minute';
+    return _t(AppText.gameSizeGoNoGo, {
+      'practice': '${GoNoGoDesign.practice.length}',
+      'pictures': '${GoNoGoDesign.scoredTrials}',
+    });
   }
+
+  /// Text in the child's language once the screening is loaded (the app's
+  /// language before that). Also used by the exit dialog, which sits above
+  /// this screen's AppLanguageScope.
+  String _t(AppText key, [Map<String, String> args = const {}]) =>
+      appText(_language ?? context.language, key, args);
 
   @override
   Widget build(BuildContext context) {
+    // Games use the child's language (the screening's language), so the
+    // screen gets its own AppLanguageScope as soon as that is known.
+    final language = _language;
+    final screen = Builder(builder: _buildScreen);
+    return language == null
+        ? screen
+        : AppLanguageScope(language: language, child: screen);
+  }
+
+  Widget _buildScreen(BuildContext context) {
     if (_submitting) {
       // Back is ignored while the result is being saved.
-      return const PopScope(
+      return PopScope(
         canPop: false,
-        child: Scaffold(body: LoadingBody(message: 'Saving results…', saving: true)),
+        child: Scaffold(
+            body: LoadingBody(
+                message: context.tr(AppText.gameSaving), saving: true)),
       );
     }
 
     if (_saveFailed) {
       return _ProblemScreen(
-        message: 'The result could not be saved. Please check the internet '
-            'connection and try again.',
-        retryLabel: 'Try again',
+        message: context.tr(AppText.gameSaveFailed),
+        retryLabel: context.tr(AppText.tryAgain),
         onRetry: _runSave,
         onBack: () => context.pop(),
       );
@@ -311,7 +330,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     if (loadProblem != null) {
       return _ProblemScreen(
         message: loadProblem,
-        retryLabel: _canRetryLoad ? GameText.tryAgain : null,
+        retryLabel: _canRetryLoad ? context.tr(AppText.tryAgain) : null,
         onRetry: _canRetryLoad ? _retryLoad : null,
         onBack: () => context.pop(),
       );
@@ -319,7 +338,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
 
     final language = _language;
     if (language == null) {
-      return const Scaffold(body: LoadingBody(message: 'Loading…'));
+      return Scaffold(body: LoadingBody(message: context.tr(AppText.loading)));
     }
 
     if (!_hasStarted) {
@@ -352,14 +371,22 @@ class _GameScreenState extends ConsumerState<GameScreen> {
             children: [
               Text(_domainEmoji, style: const TextStyle(fontSize: 18)),
               const SizedBox(width: 8),
-              Text(_domainLabel),
+              // The locked domain names are long in some languages: the
+              // name shrinks to fit rather than being cut off.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(_domainLabel),
+                ),
+              ),
             ],
           ),
           leading: const SizedBox.shrink(),
           actions: [
             TextButton(
               onPressed: () => _showExitDialog(),
-              child: Text('Exit',
+              child: Text(context.tr(AppText.gameExit),
                   style: GoogleFonts.quicksand(color: MeekzColors.muted)),
             ),
           ],
@@ -368,18 +395,19 @@ class _GameScreenState extends ConsumerState<GameScreen> {
           child: trials != null
               ? GoNoGoGame(
                   trials: trials,
-                  text: GoNoGoText.forLanguage(language, startButton: 'Start'),
+                  text: GoNoGoText.forLanguage(language,
+                      startButton: appText(language, AppText.gameStart)),
                   onFinished: _onGoNoGoFinished,
                   onInstructionShown: (key) =>
                       audio.play(instructionClipId(language, key)),
                 )
               : TapGameSession(
                   plan: _tapPlan!,
-                  text: const TapGameText(
-                    startButton: 'Start',
-                    nextButton: 'Next',
-                    skipButton: 'Skip',
-                    practiceLabel: 'Practice',
+                  text: TapGameText(
+                    startButton: appText(language, AppText.gameStart),
+                    nextButton: appText(language, AppText.gameNext),
+                    skipButton: appText(language, AppText.gameSkip),
+                    practiceLabel: appText(language, AppText.gamePractice),
                   ),
                   audio: audio,
                   onFinished: _onTapGamesFinished,
@@ -395,20 +423,21 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MeekzRadius.xl)),
-        title: Text('Exit game?',
+        title: Text(_t(AppText.gameExitTitle),
             style: GoogleFonts.quicksand(fontWeight: FontWeight.w800)),
         content: Text(
-          'Progress for this domain will not be saved.',
+          _t(AppText.gameExitMessage),
           style: GoogleFonts.quicksand(fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Continue'),
+            child: Text(_t(AppText.gameContinue)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Exit', style: TextStyle(color: MeekzColors.danger)),
+            child: Text(_t(AppText.gameExit),
+                style: const TextStyle(color: MeekzColors.danger)),
           ),
         ],
       ),
@@ -455,14 +484,14 @@ class _ProblemScreen extends StatelessWidget {
               const SizedBox(height: 24),
               if (onRetry != null) ...[
                 MeekzButton(
-                  label: retryLabel ?? 'Try again',
+                  label: retryLabel ?? context.tr(AppText.tryAgain),
                   onPressed: onRetry,
                   icon: Icons.refresh_rounded,
                 ),
                 const SizedBox(height: 12),
               ],
               MeekzButton(
-                label: 'Back',
+                label: context.tr(AppText.back),
                 onPressed: onBack,
                 variant: MeekzButtonVariant.secondary,
               ),
@@ -493,13 +522,10 @@ class _InstructionScreen extends StatelessWidget {
 
   // Adult-facing. Spoken audio is not added yet, so the adult reads each
   // prompt aloud exactly as written.
-  String get _instructions => switch (domain) {
-        ScreeningDomain.literacy =>
-          'Your child will play Sound Catcher: two short rounds where they hear a sound or a word and tap the matching letter or picture. Each round starts with a practice turn. Read each prompt in the speech bubble aloud exactly as written. When a word appears on a card, do not read the card: your child reads it. Do not point to or hint at the answer.',
-        ScreeningDomain.numeracy =>
-          'Your child will play three short number games: tapping the side that has more, tapping a number of objects and then the tick, and finding a number. Each round starts with a practice turn. Read each prompt in the speech bubble aloud exactly as written. Do not point, count along or hint at the answer.',
-        ScreeningDomain.attention =>
-          'Your child will see a star, a moon or a cloud, one at a time. They tap the star only, as quickly as they can, and do not tap the moon or the cloud. There are 3 practice pictures first. Please do not help during the game.',
+  AppText get _instructions => switch (domain) {
+        ScreeningDomain.literacy => AppText.gameInstructionsLiteracy,
+        ScreeningDomain.numeracy => AppText.gameInstructionsNumeracy,
+        ScreeningDomain.attention => AppText.gameInstructionsAttention,
       };
 
   // Background colour behind the instruction screen header card
@@ -545,7 +571,7 @@ class _InstructionScreen extends StatelessWidget {
                   Text(_domainEmoji, style: const TextStyle(fontSize: 56)),
                   const SizedBox(height: 12),
                   Text(
-                    'Ready to begin?',
+                    context.tr(AppText.gameReady),
                     style: GoogleFonts.quicksand(
                       fontSize: 24,
                       fontWeight: FontWeight.w800,
@@ -573,7 +599,7 @@ class _InstructionScreen extends StatelessWidget {
                     color: domainAccent.withValues(alpha: 0.4), width: 1.5),
               ),
               child: Text(
-                _instructions,
+                context.tr(_instructions),
                 style: GoogleFonts.quicksand(
                   fontSize: 15,
                   color: MeekzColors.ink,
@@ -583,13 +609,13 @@ class _InstructionScreen extends StatelessWidget {
             ),
             const Spacer(),
             MeekzButton(
-              label: 'Start Activity',
+              label: context.tr(AppText.gameStartActivity),
               onPressed: onStart,
               icon: Icons.play_arrow_rounded,
             ),
             const SizedBox(height: 12),
             MeekzButton(
-              label: 'Back',
+              label: context.tr(AppText.back),
               onPressed: onBack,
               variant: MeekzButtonVariant.secondary,
             ),
@@ -598,11 +624,4 @@ class _InstructionScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Text added for app completion (gathered here for localisation later).
-abstract final class GameText {
-  static const loadFailed =
-      'This activity could not be loaded. Please go back and try again.';
-  static const tryAgain = 'Try again';
 }

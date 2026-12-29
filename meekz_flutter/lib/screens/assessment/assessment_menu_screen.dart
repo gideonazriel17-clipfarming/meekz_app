@@ -12,6 +12,8 @@ import '../../services/meekz_exception.dart';
 import '../../services/app_router.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
+import '../../services/app_strings.dart';
+import '../../widgets/app_language_scope.dart';
 
 class AssessmentMenuScreen extends ConsumerStatefulWidget {
   const AssessmentMenuScreen({
@@ -47,7 +49,7 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
     });
     try {
       final uid = ref.read(currentUidProvider);
-      if (uid == null) throw const MeekzException(AssessmentText.signedOut);
+      if (uid == null) throw const MeekzException.text(AppText.assessmentSignedOut);
 
       // Also repairs a save that was interrupted after the game result was
       // stored, so that activity shows as done.
@@ -104,7 +106,8 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(body: LoadingBody(message: 'Loading session…'));
+      return Scaffold(
+          body: LoadingBody(message: context.tr(AppText.assessmentLoading)));
     }
     if (_error != null) {
       return Scaffold(body: ErrorBody(message: _error!, onRetry: _load));
@@ -123,7 +126,7 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
     return Scaffold(
       backgroundColor: MeekzColors.background,
       appBar: AppBar(
-        title: const Text('Assessment'),
+        title: Text(context.tr(AppText.assessmentTitle)),
         // Leaving keeps the screening open, so it can be resumed later.
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
@@ -137,7 +140,7 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
           TextButton(
             onPressed: () => _discardSession(),
             child: Text(
-              AssessmentText.discard,
+              context.tr(AppText.assessmentDiscard),
               style: GoogleFonts.quicksand(
                   color: MeekzColors.danger, fontWeight: FontWeight.w700),
             ),
@@ -154,9 +157,8 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
           const SizedBox(height: 24),
 
           SectionHeader(
-            title: 'Screening Domains',
-            subtitle:
-                'Complete all three activities to generate a full report.',
+            title: context.tr(AppText.assessmentDomains),
+            subtitle: context.tr(AppText.assessmentDomainsHint),
           ),
           const SizedBox(height: 16),
 
@@ -181,7 +183,7 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
             opacity: allDone ? 1.0 : 0.4,
             duration: const Duration(milliseconds: 300),
             child: MeekzButton(
-              label: 'View Full Report',
+              label: context.tr(AppText.assessmentViewFullReport),
               onPressed: allDone ? _completeSession : null,
               icon: Icons.bar_chart_rounded,
             ),
@@ -191,7 +193,9 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
             const SizedBox(height: 10),
             Center(
               child: Text(
-                '${ScreeningDomain.values.length - completed.length} domain(s) remaining',
+                context.tr(AppText.assessmentRemaining, {
+                  'count': '${ScreeningDomain.values.length - completed.length}',
+                }),
                 style:
                     GoogleFonts.quicksand(fontSize: 13, color: MeekzColors.muted),
               ),
@@ -199,7 +203,7 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
             const SizedBox(height: 6),
             Center(
               child: Text(
-                AssessmentText.leaveHint,
+                context.tr(AppText.assessmentLeaveHint),
                 textAlign: TextAlign.center,
                 style:
                     GoogleFonts.quicksand(fontSize: 13, color: MeekzColors.muted),
@@ -212,7 +216,7 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
                 child: TextButton.icon(
                   onPressed: _endEarly,
                   icon: const Icon(Icons.flag_outlined),
-                  label: const Text(AssessmentText.endEarly),
+                  label: Text(context.tr(AppText.assessmentEndEarly)),
                 ),
               ),
             ],
@@ -275,10 +279,10 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
   /// report. Going back instead keeps it open.
   Future<void> _discardSession() async {
     final confirmed = await _ask(
-      title: AssessmentText.discardTitle,
-      message: AssessmentText.discardMessage,
-      cancel: AssessmentText.keep,
-      confirm: AssessmentText.discardConfirm,
+      title: context.tr(AppText.assessmentDiscardTitle),
+      message: context.tr(AppText.assessmentDiscardMessage),
+      cancel: context.tr(AppText.assessmentKeep),
+      confirm: context.tr(AppText.assessmentDiscardConfirm),
     );
     final uid = ref.read(currentUidProvider);
     if (!confirmed || uid == null || !mounted) return;
@@ -302,10 +306,10 @@ class _AssessmentMenuScreenState extends ConsumerState<AssessmentMenuScreen> {
   Future<void> _endEarly() async {
     final done = _session?.domainsCompleted.length ?? 0;
     final confirmed = await _ask(
-      title: AssessmentText.endEarlyTitle,
-      message: AssessmentText.endEarlyMessage(done),
-      cancel: AssessmentText.keepPlaying,
-      confirm: AssessmentText.endEarlyConfirm,
+      title: context.tr(AppText.assessmentEndEarlyTitle),
+      message: endEarlyMessage(context.language, done),
+      cancel: context.tr(AppText.assessmentKeepPlaying),
+      confirm: context.tr(AppText.assessmentEndEarlyConfirm),
     );
     final uid = ref.read(currentUidProvider);
     if (!confirmed || uid == null || !mounted) return;
@@ -339,7 +343,7 @@ class _ClosedSession extends StatelessWidget {
     return Scaffold(
       backgroundColor: MeekzColors.background,
       appBar: AppBar(
-        title: const Text('Assessment'),
+        title: Text(context.tr(AppText.assessmentTitle)),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
@@ -353,14 +357,14 @@ class _ClosedSession extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                finished ? AssessmentText.closedFinished : AssessmentText.closedDiscarded,
+                finished ? context.tr(AppText.assessmentClosedFinished) : context.tr(AppText.assessmentClosedDiscarded),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.quicksand(fontSize: 16, color: MeekzColors.ink),
               ),
               const SizedBox(height: 20),
               if (finished)
                 MeekzButton(
-                  label: AssessmentText.viewReport,
+                  label: context.tr(AppText.assessmentViewReport),
                   onPressed: onReport,
                   icon: Icons.bar_chart_rounded,
                 ),
@@ -415,7 +419,8 @@ class _ProgressHeader extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '$completed of $total domains completed',
+                  context.tr(AppText.assessmentProgress,
+                      {'completed': '$completed', 'total': '$total'}),
                   style: GoogleFonts.quicksand(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -469,19 +474,12 @@ class _DomainCard extends StatelessWidget {
         ScreeningDomain.attention => '🎯',
       };
 
-  String get _domainLabel => switch (domain) {
-        ScreeningDomain.literacy => 'Literacy',
-        ScreeningDomain.numeracy => 'Numeracy',
-        ScreeningDomain.attention => 'Attention',
-      };
+  AppText get _domainLabel => domainText(domain);
 
-  String get _domainDescription => switch (domain) {
-        ScreeningDomain.literacy =>
-          'Reading patterns, phonics awareness, and letter recognition.',
-        ScreeningDomain.numeracy =>
-          'Number sense, counting, and basic arithmetic.',
-        ScreeningDomain.attention =>
-          'Sustained focus, impulse control, and task consistency.',
+  AppText get _domainDescription => switch (domain) {
+        ScreeningDomain.literacy => AppText.assessmentLiteracyHint,
+        ScreeningDomain.numeracy => AppText.assessmentNumeracyHint,
+        ScreeningDomain.attention => AppText.assessmentAttentionHint,
       };
 
   Color get _accentColor => switch (domain) {
@@ -529,12 +527,17 @@ class _DomainCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      _domainLabel,
-                      style: GoogleFonts.quicksand(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: MeekzColors.ink,
+                    // Flexible: the locked domain names can be long (and
+                    // longer in Malay), so the name wraps instead of
+                    // overflowing.
+                    Flexible(
+                      child: Text(
+                        context.tr(_domainLabel),
+                        style: GoogleFonts.quicksand(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: MeekzColors.ink,
+                        ),
                       ),
                     ),
                     if (isDone) ...[
@@ -546,7 +549,7 @@ class _DomainCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _domainDescription,
+                  context.tr(_domainDescription),
                   style: GoogleFonts.quicksand(
                       fontSize: 12, color: MeekzColors.muted, height: 1.4),
                 ),
@@ -575,7 +578,7 @@ class _DomainCard extends StatelessWidget {
                   Icon(Icons.check_rounded, size: 16, color: _accentColor),
                   const SizedBox(width: 4),
                   Text(
-                    AssessmentText.done,
+                    context.tr(AppText.assessmentDone),
                     style: GoogleFonts.quicksand(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
@@ -598,7 +601,7 @@ class _DomainCard extends StatelessWidget {
                 elevation: 0,
               ),
               child: Text(
-                'Start',
+                context.tr(AppText.assessmentStart),
                 style:
                     GoogleFonts.quicksand(fontSize: 14, fontWeight: FontWeight.w700),
               ),
@@ -608,31 +611,9 @@ class _DomainCard extends StatelessWidget {
     );
   }
 }
-
-/// Text added for app completion (gathered here for localisation later).
-abstract final class AssessmentText {
-  static const done = 'Done';
-  static const signedOut = 'Please sign in again.';
-  static const leaveHint = 'You can leave and come back later. Finished '
-      'activities are saved.';
-  static const discard = 'Discard';
-  static const discardTitle = 'Discard this screening?';
-  static const discardMessage = 'The activities already played in this '
-      'screening will not be used in any report, and it cannot be '
-      'continued. To keep it for later, go back instead.';
-  static const keep = 'Keep it';
-  static const discardConfirm = 'Discard';
-  static const endEarly = 'End early and see report';
-  static const endEarlyTitle = 'End the screening now?';
-  static String endEarlyMessage(int done) =>
-      '$done of 3 activities ${done == 1 ? 'is' : 'are'} done. The report '
-      'will show the activities not done as inconclusive, and this '
-      'screening cannot be continued afterwards.';
-  static const keepPlaying = 'Keep playing';
-  static const endEarlyConfirm = 'End and see report';
-  static const closedFinished = 'This screening is finished.';
-  static const closedDiscarded =
-      'This screening was discarded. Start a new screening from the home '
-      'screen.';
-  static const viewReport = 'View report';
-}
+/// The question before ending a screening early, with [done] activities done.
+String endEarlyMessage(LanguageCode language, int done) => appText(language,
+    done == 1
+        ? AppText.assessmentEndEarlyMessageOne
+        : AppText.assessmentEndEarlyMessage,
+    {'done': '$done'});

@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meekz/models/app_disclaimer.dart';
 import 'package:meekz/models/app_enums.dart';
 import 'package:meekz/models/risk_classification.dart';
-import 'package:meekz/screens/report/report_screen.dart';
 import 'package:meekz/services/app_providers.dart';
 import 'package:meekz/services/template_explanation_service.dart';
 
@@ -12,6 +11,7 @@ import 'app_fixtures.dart';
 import 'fake_firestore.dart';
 import 'fake_worker.dart';
 import 'test_support.dart';
+import 'package:meekz/services/app_strings.dart';
 
 String _report(String sessionId) => '/children/c1/sessions/$sessionId/report';
 
@@ -59,7 +59,7 @@ void main() {
   }
 
   Future<void> tapTryAgain(WidgetTester tester) async {
-    final button = find.text(ReportText.tryAgain(LanguageCode.en));
+    final button = find.text(appText(LanguageCode.en, AppText.tryAgain));
     if (button.evaluate().isEmpty) {
       await tester.scrollUntilVisible(button, 200,
           scrollable: find.byType(Scrollable).first);
@@ -98,11 +98,11 @@ void main() {
       await open(tester, 's1');
       final texts = await _allTexts(tester);
       for (final domain in ScreeningDomain.values) {
-        expect(texts, contains(ReportText.domainHeading(LanguageCode.zh, domain)));
+        expect(texts, contains(appText(LanguageCode.zh, domainText(domain))));
         expect(texts, contains(workerSections['zh']![domain.value]!));
       }
-      expect(texts, contains(ReportText.suggestTitle(LanguageCode.zh)));
-      expect(texts, contains(ReportText.referralTitle(LanguageCode.zh)));
+      expect(texts, contains(appText(LanguageCode.zh, AppText.reportSuggestTitle)));
+      expect(texts, contains(appText(LanguageCode.zh, AppText.referralGuidanceTitle)));
       expect(worker.lastBody!['language'], 'zh');
       expect(worker.lastBody!['sessionId'], 's1');
     });
@@ -143,8 +143,8 @@ void main() {
       worker.fail = true;
       await open(tester, 's1');
       final texts = await _allTexts(tester);
-      expect(texts, contains(ReportText.unavailable(LanguageCode.en)));
-      expect(texts, contains(ReportText.tryAgain(LanguageCode.en)));
+      expect(texts, contains(appText(LanguageCode.en, AppText.reportUnavailable)));
+      expect(texts, contains(appText(LanguageCode.en, AppText.tryAgain)));
       expect(texts, contains('Domain Indicators'));
       expect(texts, contains(guidance(LanguageCode.en)));
       expect(texts, contains(meekzRequiredDisclaimer));
@@ -162,7 +162,7 @@ void main() {
       expect(worker.calls, 2);
       final texts = await _allTexts(tester);
       expect(texts, contains(workerSections['en']!['attention']!));
-      expect(texts, isNot(contains(ReportText.unavailable(LanguageCode.en))));
+      expect(texts, isNot(contains(appText(LanguageCode.en, AppText.reportUnavailable))));
       expect(fs.count('resultSummaries'), 1);
     });
 
@@ -173,7 +173,7 @@ void main() {
       await open(tester, 's1');
       await tapTryAgain(tester);
       expect(worker.calls, 2);
-      expect(await _allTexts(tester), contains(ReportText.unavailable(LanguageCode.en)));
+      expect(await _allTexts(tester), contains(appText(LanguageCode.en, AppText.reportUnavailable)));
       expect(fs.count('resultSummaries'), 0);
     });
 
@@ -182,12 +182,12 @@ void main() {
       await finishedSession('en');
       worker.hang = true;
       await open(tester, 's1');
-      expect(await _allTexts(tester), contains(ReportText.writing(LanguageCode.en)));
+      expect(await _allTexts(tester), contains(appText(LanguageCode.en, AppText.reportWriting)));
       await tester.pump(const Duration(seconds: 9));
       await settle(tester);
       final texts = await _allTexts(tester);
-      expect(texts, contains(ReportText.unavailable(LanguageCode.en)));
-      expect(texts, contains(ReportText.tryAgain(LanguageCode.en)));
+      expect(texts, contains(appText(LanguageCode.en, AppText.reportUnavailable)));
+      expect(texts, contains(appText(LanguageCode.en, AppText.tryAgain)));
     });
   });
 
@@ -216,7 +216,7 @@ void main() {
       expect(texts, contains('The screening shows low indicators overall.'));
       expect(worker.calls, 0);
       expect(texts,
-          isNot(contains(ReportText.domainHeading(LanguageCode.en, ScreeningDomain.literacy))));
+          isNot(contains(appText(LanguageCode.en, domainText(ScreeningDomain.literacy)))));
     });
 
     testWidgets('an old template summary is replaced by a new AI request',

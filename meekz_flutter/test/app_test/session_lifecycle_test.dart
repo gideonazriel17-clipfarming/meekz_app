@@ -94,7 +94,7 @@ void main() {
       seedSession(fs, 's1', done: ['literacy']);
       await saveResult(fs, 's1', ScreeningDomain.literacy);
       final app = await pumpMeekz(tester, fs, location: _menu('s1'));
-      expect(find.text(AssessmentText.leaveHint), findsOneWidget);
+      expect(find.text(en(AppText.assessmentLeaveHint)), findsOneWidget);
       await tester.tap(find.byTooltip('Back'));
       await settle(tester);
       expect(app.path, MeekzRoutes.dashboard);
@@ -106,16 +106,16 @@ void main() {
       seedSession(fs, 's1', done: ['literacy']);
       await saveResult(fs, 's1', ScreeningDomain.literacy);
       final app = await pumpMeekz(tester, fs, location: _menu('s1'));
-      await tester.tap(find.text(AssessmentText.discard));
+      await tester.tap(find.text(en(AppText.assessmentDiscard)));
       await settle(tester);
-      expect(find.text(AssessmentText.discardMessage), findsOneWidget);
-      await tester.tap(find.text(AssessmentText.keep));
+      expect(find.text(en(AppText.assessmentDiscardMessage)), findsOneWidget);
+      await tester.tap(find.text(en(AppText.assessmentKeep)));
       await settle(tester);
       expect(status('s1'), 'in_progress');
 
-      await tester.tap(find.text(AssessmentText.discard));
+      await tester.tap(find.text(en(AppText.assessmentDiscard)));
       await settle(tester);
-      await tester.tap(find.text(AssessmentText.discardConfirm).last);
+      await tester.tap(find.text(en(AppText.assessmentDiscardConfirm)).last);
       await settle(tester);
       expect(status('s1'), 'invalid');
       expect(app.path, MeekzRoutes.dashboard);
@@ -125,7 +125,7 @@ void main() {
     testWidgets('no early end before any activity is finished', (tester) async {
       seedSession(fs, 's1');
       await pumpMeekz(tester, fs, location: _menu('s1'));
-      expect(find.text(AssessmentText.endEarly), findsNothing);
+      expect(find.text(en(AppText.assessmentEndEarly)), findsNothing);
     });
 
     testWidgets('ending early opens a report clearly labelled incomplete',
@@ -133,17 +133,19 @@ void main() {
       seedSession(fs, 's1', done: ['literacy']);
       await saveResult(fs, 's1', ScreeningDomain.literacy);
       final app = await pumpMeekz(tester, fs, location: _menu('s1'));
-      await tester.ensureVisible(find.text(AssessmentText.endEarly));
-      await tester.tap(find.text(AssessmentText.endEarly));
+      await tester.ensureVisible(find.text(en(AppText.assessmentEndEarly)));
+      await tester.tap(find.text(en(AppText.assessmentEndEarly)));
       await settle(tester);
-      expect(find.text(AssessmentText.endEarlyMessage(1)), findsOneWidget);
-      await tester.tap(find.text(AssessmentText.endEarlyConfirm));
+      expect(find.text(endEarlyMessage(LanguageCode.en, 1)), findsOneWidget);
+      await tester.tap(find.text(en(AppText.assessmentEndEarlyConfirm)));
       await settle(tester);
       expect(app.path, _report('s1'));
       expect(status('s1'), 'completed');
       expect(fs.count('riskClassifications'), 1);
-      expect(find.text(ReportText.incompleteTitle), findsOneWidget);
-      expect(find.text(ReportText.incompleteMessage(1)), findsOneWidget);
+      // The report is in the session's language (Malay in the fixtures).
+      expect(find.text(ms(AppText.reportIncompleteTitle)), findsOneWidget);
+      expect(find.text(incompleteReportMessage(LanguageCode.ms, 1)),
+          findsOneWidget);
     });
   });
 
@@ -154,7 +156,8 @@ void main() {
       await saveResult(fs, 's1', d);
     }
     await pumpMeekz(tester, fs, location: _report('s1'));
-    expect(find.text(ReportText.incompleteTitle), findsNothing);
+    expect(find.text(ms(AppText.reportIncompleteTitle)), findsNothing);
+    expect(find.text(en(AppText.reportIncompleteTitle)), findsNothing);
   });
 
   group('leaving a game half-way never saves a partial result', () {
@@ -163,7 +166,7 @@ void main() {
       final app = await pumpMeekz(tester, fs, location: _menu('s1'));
       app.router.push(_game('s1', 'attention'));
       await settle(tester);
-      await tester.tap(find.text('Start Activity'));
+      await tester.tap(find.text(ms(AppText.gameStartActivity)));
       await settle(tester);
       expect(find.byType(GoNoGoGame), findsOneWidget);
       return app;
@@ -171,9 +174,9 @@ void main() {
 
     testWidgets('Exit', (tester) async {
       final app = await startAttention(tester);
-      await tester.tap(find.text('Exit'));
+      await tester.tap(find.text(ms(AppText.gameExit)));
       await settle(tester);
-      await tester.tap(find.text('Exit').last);
+      await tester.tap(find.text(ms(AppText.gameExit)).last);
       await settle(tester);
       expect(app.path, _menu('s1'));
       expect(fs.count('gameResults'), 0);
@@ -184,8 +187,8 @@ void main() {
       final app = await startAttention(tester);
       await tester.binding.handlePopRoute();
       await settle(tester);
-      expect(find.text('Exit game?'), findsOneWidget);
-      await tester.tap(find.text('Continue'));
+      expect(find.text(ms(AppText.gameExitTitle)), findsOneWidget);
+      await tester.tap(find.text(ms(AppText.gameContinue)));
       await settle(tester);
       expect(find.byType(GoNoGoGame), findsOneWidget);
       expect(app.path, _game('s1', 'attention'));

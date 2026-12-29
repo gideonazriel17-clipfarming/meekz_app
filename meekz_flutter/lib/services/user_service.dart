@@ -4,6 +4,7 @@ import '../models/adult_user_profile.dart';
 import '../models/app_enums.dart';
 import 'firestore_paths.dart';
 import 'meekz_exception.dart';
+import 'app_strings.dart';
 
 class UserService {
   UserService({FirebaseFirestore? firestore})
@@ -86,6 +87,5 @@ class UserService {
 /// The signed-in adult has no profile yet, so consent has not been given.
 class MissingUserProfileException extends MeekzException {
   const MissingUserProfileException()
-      : super('Please finish setting up your account and review the '
-            'consent statement.');
+      : super.text(AppText.errorFinishSetup);
 }

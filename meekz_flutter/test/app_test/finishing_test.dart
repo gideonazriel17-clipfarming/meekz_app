@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meekz/models/app_disclaimer.dart';
 import 'package:meekz/models/app_enums.dart';
-import 'package:meekz/screens/game/game_screen.dart';
 import 'package:meekz/services/app_router.dart';
 import 'package:meekz/widgets/meekz_theme.dart';
 import 'package:meekz/widgets/shared_widgets.dart';
@@ -73,10 +72,10 @@ void main() {
           location: '/children/c1/sessions/s1/game/attention');
       expect(find.text(en(AppText.errorOffline)), findsOneWidget);
       fs.failReads = null;
-      await tester.tap(find.text(GameText.tryAgain));
+      await tester.tap(find.text(en(AppText.tryAgain)));
       await settle(tester);
       expect(find.text(en(AppText.errorOffline)), findsNothing);
-      expect(find.text(GameText.tryAgain), findsNothing);
+      expect(find.text(en(AppText.tryAgain)), findsNothing);
     });
 
     testWidgets('the Recycle Bin can retry after a connection problem',

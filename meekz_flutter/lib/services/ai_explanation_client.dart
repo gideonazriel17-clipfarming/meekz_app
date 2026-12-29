@@ -7,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/app_enums.dart';
 import '../models/result_summary.dart';
 import 'meekz_exception.dart';
+import 'app_strings.dart';
 
 /// Sends the request body to the explanation Worker with the caller's
 /// Firebase ID token, and returns the decoded JSON answer.
@@ -112,11 +113,15 @@ class AiExplanationClient {
     } on MeekzException {
       rethrow;
     } catch (_) {
-      throw const MeekzException('The explanation service is unavailable.');
+      throw const MeekzException.text(AppText.errorExplanationService);
     }
 
     return parse(raw);
   }
+
+  // The plain-English messages in this file are for logs and tests only:
+  // the report catches every failure and shows "Explanation unavailable"
+  // with Try again, in the screening's language (AGENTS.md: no raw errors).
 
   /// Gets the ID token and sends the request. The whole thing is covered by
   /// [timeout] in [generate].
@@ -129,7 +134,7 @@ class AiExplanationClient {
     }
     final idToken = await (_idTokenProvider ?? _firebaseIdToken)();
     if (idToken == null || idToken.isEmpty) {
-      throw const MeekzException('Please sign in first.');
+      throw const MeekzException.text(AppText.errorSignInFirst);
     }
     if (transport != null) {
       return transport(body, idToken);
