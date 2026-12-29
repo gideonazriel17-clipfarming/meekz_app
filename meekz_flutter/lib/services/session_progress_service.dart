@@ -7,6 +7,7 @@ import '../models/screening_session.dart';
 import 'game_result_service.dart';
 import 'meekz_exception.dart';
 import 'screening_session_service.dart';
+import 'app_strings.dart';
 
 /// Keeps a screening session's progress consistent:
 ///
@@ -83,15 +84,15 @@ class SessionProgressService {
     switch (session.status) {
       case ScreeningSessionStatus.completed:
       case ScreeningSessionStatus.repeatRecommended:
-        throw const MeekzException(ProgressText.sessionFinished);
+        throw const MeekzException.text(AppText.progressSessionFinished);
       case ScreeningSessionStatus.invalid:
-        throw const MeekzException(ProgressText.sessionDiscarded);
+        throw const MeekzException.text(AppText.progressSessionDiscarded);
       case ScreeningSessionStatus.notStarted:
       case ScreeningSessionStatus.inProgress:
         break;
     }
     if (session.domainsCompleted.contains(domain)) {
-      throw const MeekzException(ProgressText.alreadyDone);
+      throw const MeekzException.text(AppText.progressAlreadyDone);
     }
     return session;
   }
@@ -173,10 +174,10 @@ class SessionProgressService {
   }) async {
     final session = await loadSession(userId: userId, sessionId: sessionId);
     if (!session.isOpen) {
-      throw const MeekzException(ProgressText.sessionFinished);
+      throw const MeekzException.text(AppText.progressSessionFinished);
     }
     if (session.domainsCompleted.isEmpty) {
-      throw const MeekzException(ProgressText.nothingToReport);
+      throw const MeekzException.text(AppText.progressNothingToReport);
     }
     // Close first: if the app stops in between, the report makes the
     // classification later, and no further activity can change it.
@@ -193,22 +194,8 @@ class SessionProgressService {
     final session =
         await _sessions.getSession(userId: userId, sessionId: sessionId);
     if (!session.isOpen) {
-      throw const MeekzException(ProgressText.sessionFinished);
+      throw const MeekzException.text(AppText.progressSessionFinished);
     }
     await _sessions.markSessionInvalid(userId: userId, sessionId: sessionId);
   }
-}
-
-/// Messages for the adult (gathered here for localisation later).
-abstract final class ProgressText {
-  static const alreadyDone =
-      'This activity is already done for this screening. Each activity can '
-      'be played once per screening.';
-  static const sessionFinished =
-      'This screening is already finished. Start a new screening to play '
-      'again.';
-  static const sessionDiscarded =
-      'This screening was discarded. Start a new screening to play again.';
-  static const nothingToReport =
-      'Finish at least one activity before ending the screening early.';
 }

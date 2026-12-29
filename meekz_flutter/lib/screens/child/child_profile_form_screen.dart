@@ -12,6 +12,7 @@ import '../../widgets/child_deletion.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 import '../../services/app_strings.dart';
+import '../../widgets/app_language_scope.dart';
 
 class ChildProfileFormScreen extends ConsumerStatefulWidget {
   const ChildProfileFormScreen({super.key, this.childId});
@@ -65,7 +66,7 @@ class _ChildProfileFormScreenState
       _selectedLanguage = child.preferredLanguage;
       _schoolCtrl.text = child.schoolYear ?? '';
     } catch (e) {
-      setState(() => _error = friendlyErrorMessage(e));
+      setState(() => _error = friendlyErrorMessage(e, context.language));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -74,7 +75,7 @@ class _ChildProfileFormScreenState
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedAge == null) {
-      setState(() => _error = 'Please select the child\'s age.');
+      setState(() => _error = context.tr(AppText.childFormAgeNeeded));
       return;
     }
 
@@ -113,7 +114,7 @@ class _ChildProfileFormScreenState
       ref.invalidate(childrenProvider(uid));
       if (mounted) context.pop();
     } catch (e) {
-      setState(() => _error = friendlyErrorMessage(e));
+      setState(() => _error = friendlyErrorMessage(e, context.language));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -147,7 +148,7 @@ class _ChildProfileFormScreenState
         context.go(MeekzRoutes.dashboard);
       }
     } catch (e) {
-      setState(() => _error = friendlyErrorMessage(e));
+      setState(() => _error = friendlyErrorMessage(e, context.language));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -158,30 +159,31 @@ class _ChildProfileFormScreenState
     return Scaffold(
       backgroundColor: MeekzColors.background,
       appBar: AppBar(
-        title: Text(_isEditing ? 'Edit Child Profile' : 'Add Child'),
+        title: Text(context.tr(
+            _isEditing ? AppText.childFormEditTitle : AppText.addChild)),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.pop(),
         ),
       ),
       body: _loading && _isEditing
-          ? const LoadingBody(message: 'Loading profile…')
+          ? LoadingBody(message: context.tr(AppText.childFormLoading))
           : Form(
               key: _formKey,
               child: ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
                   // ── Name ────────────────────────────────────────────
-                  SectionHeader(title: 'Child\'s name or nickname'),
+                  SectionHeader(title: context.tr(AppText.childFormNameTitle)),
                   const SizedBox(height: 10),
                   MeekzTextField(
                     controller: _nameCtrl,
-                    label: 'Name / Nickname',
-                    hint: 'e.g. Amir, Lily',
+                    label: context.tr(AppText.childFormNameLabel),
+                    hint: context.tr(AppText.childFormNameHint),
                     textCapitalization: TextCapitalization.words,
                     maxLength: 40,
                     validator: (v) => v == null || v.trim().isEmpty
-                        ? 'Name is required'
+                        ? context.tr(AppText.childFormNameRequired)
                         : null,
                   ),
 
@@ -189,8 +191,8 @@ class _ChildProfileFormScreenState
 
                   // ── Age — large tiles ────────────────────────────────
                   SectionHeader(
-                    title: 'Age',
-                    subtitle: 'Meekz supports children aged 6 to 8 only.',
+                    title: context.tr(AppText.childFormAge),
+                    subtitle: context.tr(AppText.childFormAgeHint),
                   ),
                   const SizedBox(height: 14),
                   Row(
@@ -213,25 +215,25 @@ class _ChildProfileFormScreenState
                   const SizedBox(height: 30),
 
                   // ── Gender ──────────────────────────────────────────
-                  SectionHeader(title: 'Gender (optional)'),
+                  SectionHeader(title: context.tr(AppText.childFormGender)),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     children: [
                       _GenderChip(
-                        label: '👦 Boy',
+                        label: context.tr(AppText.childFormBoy),
                         value: 'boy',
                         selected: _selectedGender == 'boy',
                         onTap: () => setState(() => _selectedGender = 'boy'),
                       ),
                       _GenderChip(
-                        label: '👧 Girl',
+                        label: context.tr(AppText.childFormGirl),
                         value: 'girl',
                         selected: _selectedGender == 'girl',
                         onTap: () => setState(() => _selectedGender = 'girl'),
                       ),
                       _GenderChip(
-                        label: 'Prefer not to say',
+                        label: context.tr(AppText.childFormPreferNot),
                         value: 'preferNotToSay',
                         selected: _selectedGender == 'preferNotToSay',
                         onTap: () =>
@@ -243,7 +245,7 @@ class _ChildProfileFormScreenState
                   const SizedBox(height: 30),
 
                   // ── Language — colourful tiles ───────────────────────
-                  SectionHeader(title: 'Preferred language'),
+                  SectionHeader(title: context.tr(AppText.childFormLanguage)),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -282,11 +284,11 @@ class _ChildProfileFormScreenState
                   const SizedBox(height: 30),
 
                   // ── School year (optional) ───────────────────────────
-                  SectionHeader(title: 'School year (optional)'),
+                  SectionHeader(title: context.tr(AppText.childFormSchoolYear)),
                   const SizedBox(height: 10),
                   MeekzTextField(
                     controller: _schoolCtrl,
-                    label: 'e.g. Year 1, Darjah 1',
+                    label: context.tr(AppText.childFormSchoolHint),
                   ),
 
                   const SizedBox(height: 30),
@@ -295,7 +297,8 @@ class _ChildProfileFormScreenState
                     const SizedBox(height: 16),
                   ],
                   MeekzButton(
-                    label: _isEditing ? 'Save Changes' : 'Add Child',
+                    label: context.tr(
+                        _isEditing ? AppText.childFormSave : AppText.addChild),
                     onPressed: _submit,
                     isLoading: _loading,
                     icon: _isEditing ? Icons.save_rounded : Icons.add_rounded,
@@ -304,7 +307,7 @@ class _ChildProfileFormScreenState
                   if (_isEditing) ...[
                     const SizedBox(height: 14),
                     MeekzButton(
-                      label: ChildDeletionText.moveToBin,
+                      label: context.tr(AppText.deletionMoveToBin),
                       variant: MeekzButtonVariant.danger,
                       onPressed: () => _confirmDelete(context),
                       isLoading: _loading,
@@ -366,7 +369,7 @@ class _AgeTile extends StatelessWidget {
               ),
             ),
             Text(
-              'years',
+              context.tr(AppText.childFormYears),
               style: GoogleFonts.quicksand(
                 fontSize: 11,
                 color: selected

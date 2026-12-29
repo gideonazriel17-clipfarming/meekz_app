@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../models/adult_user_profile.dart';
 import '../../models/app_enums.dart';
@@ -115,7 +114,7 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
   Future<void> _sendReset() async {
     final sent = await _run(
         () => ref.read(authServiceProvider).sendPasswordReset(profile.email));
-    if (sent && mounted) _say(context.tr(AppText.accountResetSent, {'email': '${profile.email}'}));
+    if (sent && mounted) _say(context.tr(AppText.accountResetSent, {'email': profile.email}));
   }
 
   Future<void> _withdraw() async {
@@ -286,7 +285,7 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
           ),
         ),
         if (consentDate != null)
-          Text(context.tr(AppText.accountConsentSince, {'date': '${DateFormat('d MMM yyyy').format(consentDate)}'})),
+          Text(context.tr(AppText.accountConsentSince, {'date': formatDate(context.language, consentDate)})),
         const SizedBox(height: 8),
         Text('"${context.tr(AppText.consentStatement)}"',
             style: text.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),

@@ -3,8 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/app_enums.dart';
 import '../models/child_profile.dart';
 import 'firestore_paths.dart';
-import 'data_deletion_service.dart';
 import 'meekz_exception.dart';
+import 'app_strings.dart';
 
 class ChildProfileService {
   ChildProfileService({FirebaseFirestore? firestore})
@@ -149,7 +149,7 @@ class ChildProfileService {
     }
     // Part of its data may already be gone (see DataDeletionService).
     if (child.deletionPending) {
-      throw const MeekzException(DeletionText.cannotRestore);
+      throw const MeekzException.text(AppText.deletionCannotRestore);
     }
 
     await _children.doc(childId).update({

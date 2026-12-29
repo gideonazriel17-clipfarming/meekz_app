@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meekz/models/app_enums.dart';
 import 'package:meekz/services/app_providers.dart';
 import 'package:meekz/services/app_router.dart';
-import 'package:meekz/widgets/start_screening.dart';
 
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
@@ -35,9 +34,9 @@ void main() {
     await pumpMeekz(tester, fs, location: MeekzRoutes.dashboard);
     await tester.tap(find.text('Start Screening'));
     await settle(tester);
-    expect(find.text(StartScreeningText.title), findsOneWidget);
+    expect(find.text(en(AppText.startTitle)), findsOneWidget);
     expect(find.textContaining('Adam'), findsWidgets);
-    await tester.tap(find.text(StartScreeningText.cancel));
+    await tester.tap(find.text(en(AppText.cancel)));
     await settle(tester);
     expect(fs.count('screeningSessions'), 0);
   });
@@ -50,7 +49,7 @@ void main() {
         LanguageCode.en;
     await tester.tap(find.text('Start Screening'));
     await settle(tester);
-    await tester.tap(find.text(StartScreeningText.confirm));
+    await tester.tap(find.text(en(AppText.startConfirm)));
     await settle(tester);
     final sessions = fs.table('screeningSessions').values.toList();
     expect(sessions, hasLength(1));
@@ -65,7 +64,7 @@ void main() {
     final app = await pumpMeekz(tester, fs, location: MeekzRoutes.dashboard);
     await tester.tap(find.text('Start Screening'));
     await settle(tester);
-    await tester.tap(find.text(StartScreeningText.resume));
+    await tester.tap(find.text(en(AppText.startResume)));
     await settle(tester);
     expect(fs.count('screeningSessions'), 1);
     expect(app.path, contains('/sessions/open1/'));

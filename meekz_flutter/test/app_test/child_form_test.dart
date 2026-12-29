@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meekz/widgets/child_deletion.dart';
 
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
 import 'test_support.dart';
+import 'package:meekz/services/app_strings.dart';
 
 void main() {
   setUpAll(useLocalFontsForGoogleFonts);
@@ -21,9 +21,9 @@ void main() {
       'child profile: Delete moves to the Recycle Bin and says so '
       '(B9)', (tester) async {
     await pumpMeekz(tester, fs, location: '/children/c1/edit');
-    await tester.ensureVisible(find.text(ChildDeletionText.moveToBin));
+    await tester.ensureVisible(find.text(en(AppText.deletionMoveToBin)));
     await settle(tester);
-    await tester.tap(find.text(ChildDeletionText.moveToBin));
+    await tester.tap(find.text(en(AppText.deletionMoveToBin)));
     await settle(tester);
     final dialog = find.byType(AlertDialog);
     expect(find.descendant(of: dialog, matching: find.textContaining('Adam')),

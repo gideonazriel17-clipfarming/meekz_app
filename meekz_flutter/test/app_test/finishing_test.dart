@@ -7,7 +7,6 @@ import 'package:meekz/screens/game/game_screen.dart';
 import 'package:meekz/services/app_router.dart';
 import 'package:meekz/widgets/meekz_theme.dart';
 import 'package:meekz/widgets/shared_widgets.dart';
-import 'package:meekz/widgets/start_screening.dart';
 
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
@@ -28,16 +27,16 @@ void main() {
     testWidgets('a spinner explains itself after 8 seconds', (tester) async {
       await pumpLoading(tester);
       await tester.pump(const Duration(seconds: 7));
-      expect(find.text(LoadingText.slow), findsNothing);
+      expect(find.text(en(AppText.loadingSlow)), findsNothing);
       await tester.pump(const Duration(seconds: 2));
-      expect(find.text(LoadingText.slow), findsOneWidget);
+      expect(find.text(en(AppText.loadingSlow)), findsOneWidget);
     });
 
     testWidgets('while saving, it says the save will finish by itself',
         (tester) async {
       await pumpLoading(tester, saving: true);
       await tester.pump(const Duration(seconds: 9));
-      expect(find.text(LoadingText.slowSave), findsOneWidget);
+      expect(find.text(en(AppText.loadingSlowSave)), findsOneWidget);
     });
   });
 
@@ -50,14 +49,14 @@ void main() {
     await tester.tap(find.text('Start Screening'));
     await settle(tester);
     fs.writeDelay = const Duration(seconds: 10); // a slow connection
-    await tester.tap(find.text(StartScreeningText.confirm));
+    await tester.tap(find.text(en(AppText.startConfirm)));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text(StartScreeningText.starting), findsOneWidget);
+    expect(find.text(en(AppText.startStarting)), findsOneWidget);
     await tester.pump(const Duration(seconds: 9));
-    expect(find.text(LoadingText.slowSave), findsOneWidget);
+    expect(find.text(en(AppText.loadingSlowSave)), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     await settle(tester);
-    expect(find.text(StartScreeningText.starting), findsNothing);
+    expect(find.text(en(AppText.startStarting)), findsNothing);
     expect(app.path, contains('/assessment'));
   });
 

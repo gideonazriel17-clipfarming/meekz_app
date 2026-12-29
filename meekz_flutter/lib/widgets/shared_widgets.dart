@@ -5,6 +5,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../models/app_enums.dart';
 import 'meekz_theme.dart';
+import '../services/app_strings.dart';
+import 'app_language_scope.dart';
 
 // ─── MeekzButton ─────────────────────────────────────────────────────────────
 enum MeekzButtonVariant { primary, secondary, danger, ghost }
@@ -99,25 +101,25 @@ class IndicatorPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, color, bg, icon) = switch (indicator) {
       IndicatorLevel.low => (
-          'Low',
+          capitalised(context.tr(AppText.levelLow)),
           MeekzColors.indicatorLow,
           MeekzColors.indicatorLowBg,
           Icons.check_circle_outline_rounded,
         ),
       IndicatorLevel.moderate => (
-          'Moderate',
+          capitalised(context.tr(AppText.levelModerate)),
           MeekzColors.indicatorModerate,
           MeekzColors.indicatorModerateBg,
           Icons.info_outline_rounded,
         ),
       IndicatorLevel.high => (
-          'High',
+          capitalised(context.tr(AppText.levelHigh)),
           MeekzColors.indicatorHigh,
           MeekzColors.indicatorHighBg,
           Icons.warning_amber_rounded,
         ),
       IndicatorLevel.inconclusive => (
-          'Inconclusive',
+          capitalised(context.tr(AppText.levelInconclusive)),
           MeekzColors.indicatorNone,
           MeekzColors.indicatorNoneBg,
           Icons.help_outline_rounded,
@@ -162,19 +164,19 @@ class DomainChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, color, bg, emoji) = switch (domain) {
       ScreeningDomain.literacy => (
-          'Literacy',
+          context.tr(AppText.domainShortLiteracy),
           MeekzColors.literacy,
           MeekzColors.literacyBg,
           '📚',
         ),
       ScreeningDomain.numeracy => (
-          'Numeracy',
+          context.tr(AppText.domainShortNumeracy),
           MeekzColors.numeracy,
           MeekzColors.numeracyBg,
           '🔢',
         ),
       ScreeningDomain.attention => (
-          'Attention',
+          context.tr(AppText.domainShortAttention),
           MeekzColors.attention,
           MeekzColors.attentionBg,
           '🎯',
@@ -396,15 +398,15 @@ class ReliabilityBanner extends StatelessWidget {
 
     final (heading, body, color, bg, icon) = flag == ReliabilityFlag.invalid
         ? (
-            'Incomplete',
-            'Not all domains were completed. This result should be repeated before interpretation.',
+            context.tr(AppText.reliabilityInvalid),
+            context.tr(AppText.reliabilityInvalidBody),
             MeekzColors.warning,
             MeekzColors.surfaceContainerLow,
             Icons.hourglass_empty_rounded,
           )
         : (
-            'Review needed',
-            'Some task patterns may have affected reliability. Consider repeating the activities.',
+            context.tr(AppText.reliabilityCaution),
+            context.tr(AppText.reliabilityCautionBody),
             MeekzColors.warning,
             MeekzColors.surfaceContainerLow,
             Icons.refresh_rounded,
@@ -536,7 +538,7 @@ class _SlowHintState extends State<SlowHint> {
     return Padding(
       padding: const EdgeInsets.only(top: 14),
       child: Text(
-        widget.saving ? LoadingText.slowSave : LoadingText.slow,
+        widget.saving ? context.tr(AppText.loadingSlowSave) : context.tr(AppText.loadingSlow),
         textAlign: TextAlign.center,
         style: GoogleFonts.quicksand(color: MeekzColors.muted, fontSize: 13),
       ),
@@ -582,16 +584,6 @@ Future<T> runWithProgress<T>(
     navigator.pop();
   }
 }
-
-/// Text for loading and saving (gathered here for localisation later).
-abstract final class LoadingText {
-  static const slow = 'This is taking longer than usual. Please check the '
-      'internet connection.';
-  static const slowSave = 'Still saving. Please check the internet '
-      'connection. Meekz finishes saving by itself when the connection '
-      'returns, so there is no need to start again.';
-}
-
 // ─── ErrorBody ───────────────────────────────────────────────────────────────
 class ErrorBody extends StatelessWidget {
   const ErrorBody({super.key, required this.message, this.onRetry});

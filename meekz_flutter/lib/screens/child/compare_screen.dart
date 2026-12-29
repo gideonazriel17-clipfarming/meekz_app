@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../models/app_disclaimer.dart';
 import '../../models/app_enums.dart';
@@ -14,6 +13,7 @@ import '../../services/template_explanation_service.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 import '../../services/app_strings.dart';
+import '../../widgets/app_language_scope.dart';
 
 /// Compares two finished screenings of one child, indicator by indicator,
 /// in neutral words ("changed from moderate to low"). Referral guidance
@@ -68,7 +68,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen> {
         }
       });
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyErrorMessage(e));
+      if (mounted) setState(() => _error = friendlyErrorMessage(e, context.language));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -111,7 +111,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final appBar = AppBar(
-      title: const Text(CompareText.title),
+      title: Text(context.tr(AppText.compareTitle)),
       leading: IconButton(
         icon: const Icon(Icons.arrow_back_rounded),
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
@@ -131,7 +131,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen> {
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text(CompareText.needTwo,
+            child: Text(context.tr(AppText.compareNeedTwo),
                 textAlign: TextAlign.center, style: textTheme.bodyLarge),
           ),
         ),
@@ -152,24 +152,23 @@ class _CompareScreenState extends ConsumerState<CompareScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 48),
         children: [
-          Text(CompareText.intro, style: textTheme.bodyLarge),
+          Text(context.tr(AppText.compareIntro), style: textTheme.bodyLarge),
           const SizedBox(height: 16),
-          _picker(const ValueKey('compare-earlier'), CompareText.from,
+          _picker(const ValueKey('compare-earlier'), context.tr(AppText.compareFrom),
               _earlierId, (id) => setState(() => _earlierId = id)),
           const SizedBox(height: 12),
-          _picker(const ValueKey('compare-later'), CompareText.to, _laterId,
+          _picker(const ValueKey('compare-later'), context.tr(AppText.compareTo), _laterId,
               (id) => setState(() => _laterId = id)),
           const SizedBox(height: 20),
           if (pair == null)
-            Text(CompareText.chooseDifferent, style: textTheme.bodyLarge)
+            Text(context.tr(AppText.compareChooseDifferent), style: textTheme.bodyLarge)
           else ...[
             MeekzCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    CompareText.fromTo(_label(pair.$1, withNote: false),
-                        _label(pair.$2, withNote: false)),
+                    context.tr(AppText.compareFromTo, {'a': _label(context, pair.$1, withNote: false), 'b': _label(context, pair.$2, withNote: false)}),
                     style: textTheme.titleMedium,
                   ),
                   const SizedBox(height: 12),
@@ -177,8 +176,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
-                        CompareText.line(
-                            change.measure, change.from, change.to),
+                        compareLine(context.language, change.measure, change.from, change.to),
                         style: textTheme.bodyMedium,
                       ),
                     ),
@@ -188,9 +186,10 @@ class _CompareScreenState extends ConsumerState<CompareScreen> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Text(
-                          CompareText.reliability(
-                              _label(entry, withNote: false),
-                              entry.classification!.reliabilityFlag),
+                          context.tr(AppText.compareReliability, {
+                            'date': _label(context, entry, withNote: false),
+                            'status': context.tr(reliabilityText(entry.classification!.reliabilityFlag)),
+                          }),
                           style: textTheme.bodyMedium
                               ?.copyWith(color: MeekzColors.indicatorModerate),
                         ),
@@ -199,22 +198,22 @@ class _CompareScreenState extends ConsumerState<CompareScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            Text(CompareText.caution,
+            Text(context.tr(AppText.compareCaution),
                 style:
                     textTheme.bodyMedium?.copyWith(color: MeekzColors.muted)),
           ],
           const SizedBox(height: 24),
 
           // ── Referral guidance prompts (latest completed only) ─────────
-          const SectionHeader(title: CompareText.guidanceTitle),
+          SectionHeader(title: context.tr(AppText.referralGuidanceTitle)),
           const SizedBox(height: 8),
           if (latest != null)
-            Text(CompareText.guidanceFrom(_label(latest, withNote: false)),
+            Text(context.tr(AppText.compareGuidanceFrom, {'date': _label(context, latest, withNote: false)}),
                 style:
                     textTheme.bodyMedium?.copyWith(color: MeekzColors.muted)),
           const SizedBox(height: 8),
           MeekzCard(
-            child: Text(_guidance ?? CompareText.openLatestReport,
+            child: Text(_guidance ?? context.tr(AppText.compareOpenLatestReport),
                 style: textTheme.bodyMedium),
           ),
           const SizedBox(height: 24),
@@ -234,7 +233,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen> {
         for (final entry in _choices)
           DropdownMenuItem(
             value: entry.session.sessionId,
-            child: Text(_label(entry)),
+            child: Text(_label(context, entry)),
           ),
       ],
       onChanged: onChanged,
@@ -245,56 +244,32 @@ class _CompareScreenState extends ConsumerState<CompareScreen> {
 DateTime _dateOf(HistoryEntry entry) =>
     entry.date ?? DateTime.fromMillisecondsSinceEpoch(0);
 
-String _label(HistoryEntry entry, {bool withNote = true}) {
+String _label(BuildContext context, HistoryEntry entry,
+    {bool withNote = true}) {
   final date = entry.date;
   final text =
-      date == null ? CompareText.noDate : DateFormat('d MMM yyyy').format(date);
+      date == null ? context.tr(AppText.dateNotRecorded) : formatDate(context.language, date);
   return withNote && entry.kind == HistoryKind.endedEarly
-      ? '$text ${CompareText.endedEarlyNote}'
+      ? '$text ${context.tr(AppText.compareEndedEarlyNote)}'
       : text;
 }
 
-/// Text for the comparison screen (gathered here for localisation later).
-/// Neutral on purpose: it says what changed, never better or worse.
-abstract final class CompareText {
-  static const title = 'Compare screenings';
-  static const intro =
-      'Choose two finished screenings to see how each indicator compares.';
-  static const from = 'Earlier screening';
-  static const to = 'Later screening';
-  static const noDate = 'Date not recorded';
-  static const endedEarlyNote = '(ended early)';
-  static const needTwo =
-      'Two finished screenings are needed before they can be compared.';
-  static const chooseDifferent = 'Choose two different screenings.';
-  static String fromTo(String a, String b) => 'From $a to $b';
-  static String measure(ComparedMeasure m) => switch (m) {
-        ComparedMeasure.overall => 'Overall indicator',
-        ComparedMeasure.literacy => 'Literacy-related indicator',
-        ComparedMeasure.numeracy => 'Numeracy-related indicator',
-        ComparedMeasure.attention =>
-          'Attention-related task-behaviour indicator',
-      };
-  static String level(IndicatorLevel l) => switch (l) {
-        IndicatorLevel.low => 'low',
-        IndicatorLevel.moderate => 'moderate',
-        IndicatorLevel.high => 'high',
-        IndicatorLevel.inconclusive => 'inconclusive',
-      };
-  static String line(
-          ComparedMeasure m, IndicatorLevel from, IndicatorLevel to) =>
-      from == to
-          ? '${measure(m)}: stayed ${level(to)}.'
-          : '${measure(m)}: changed from ${level(from)} to ${level(to)}.';
-  static String reliability(String date, ReliabilityFlag flag) =>
-      'Reliability on $date: '
-      '${flag == ReliabilityFlag.invalid ? 'Incomplete' : 'Review needed'}.';
-  static const caution = 'A change between two screenings can have many '
-      'causes, such as how the child felt on the day. Indicators are '
-      'preliminary and are best read together with what you see day to day.';
-  static const guidanceTitle = 'Referral guidance prompts';
-  static String guidanceFrom(String date) =>
-      'Based on the latest completed screening only ($date).';
-  static const openLatestReport =
-      'Open the latest report to see its referral guidance prompts.';
+/// One line of the comparison in [language], such as
+/// "Overall indicator: changed from low to moderate."
+String compareLine(LanguageCode language, ComparedMeasure measure,
+    IndicatorLevel from, IndicatorLevel to) {
+  final name = appText(
+      language,
+      switch (measure) {
+        ComparedMeasure.overall => AppText.overallIndicator,
+        ComparedMeasure.literacy => AppText.literacyIndicator,
+        ComparedMeasure.numeracy => AppText.numeracyIndicator,
+        ComparedMeasure.attention => AppText.attentionIndicator,
+      });
+  String level(IndicatorLevel l) => appText(language, levelText(l));
+  return from == to
+      ? appText(language, AppText.compareStayed,
+          {'measure': name, 'level': level(to)})
+      : appText(language, AppText.compareChanged,
+          {'measure': name, 'from': level(from), 'to': level(to)});
 }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../models/child_profile.dart';
 import '../models/screening_session.dart';
@@ -10,6 +9,9 @@ import '../services/app_router.dart';
 import '../services/friendly_error.dart';
 import 'meekz_theme.dart';
 import 'shared_widgets.dart';
+import '../services/app_strings.dart';
+import 'app_language_scope.dart';
+import '../models/app_enums.dart';
 
 /// Starts a screening for [child], or resumes the one already open.
 /// Completes when the adult comes back from the screening.
@@ -63,7 +65,7 @@ Future<void> startOrResumeScreening(
       return;
     }
     final session = await runWithProgress(
-        context, StartScreeningText.starting, () async {
+        context, context.tr(AppText.startStarting), () async {
       // The unfinished one is discarded only once the new one is confirmed.
       if (open != null) {
         await ref
@@ -109,34 +111,30 @@ Future<_OpenChoice?> _askResumeOrDiscard(
     builder: (context) => AlertDialog(
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(MeekzRadius.xl)),
-      title: const Text(StartScreeningText.openTitle),
+      title: Text(context.tr(AppText.startOpenTitle)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(StartScreeningText.openMessage(
-            childName,
-            started == null ? null : DateFormat('d MMM yyyy').format(started),
-            open.domainsCompleted.length,
-          )),
+          Text(openScreeningMessage(context.language, childName, started == null ? null : formatDate(context.language, started), open.domainsCompleted.length)),
           const SizedBox(height: 12),
-          const Text(StartScreeningText.discardNote),
+          Text(context.tr(AppText.startDiscardNote)),
         ],
       ),
       actionsOverflowButtonSpacing: 4,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text(StartScreeningText.cancel),
+          child: Text(context.tr(AppText.cancel)),
         ),
         TextButton(
           onPressed: () =>
               Navigator.pop(context, _OpenChoice.discardAndStartNew),
-          child: const Text(StartScreeningText.discardAndNew),
+          child: Text(context.tr(AppText.startDiscardAndNew)),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _OpenChoice.resume),
-          child: const Text(StartScreeningText.resume),
+          child: Text(context.tr(AppText.startResume)),
         ),
       ],
     ),
@@ -158,15 +156,15 @@ Future<bool> confirmNewScreening(BuildContext context, String childName) async {
     builder: (context) => AlertDialog(
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(MeekzRadius.xl)),
-      title: const Text(StartScreeningText.title),
+      title: Text(context.tr(AppText.startTitle)),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(StartScreeningText.intro(childName)),
+            Text(context.tr(AppText.startIntro, {'name': childName})),
             const SizedBox(height: 12),
-            for (final point in StartScreeningText.points(childName))
+            for (final point in startScreeningPoints(context.language, childName))
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
@@ -187,59 +185,32 @@ Future<bool> confirmNewScreening(BuildContext context, String childName) async {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text(StartScreeningText.cancel),
+          child: Text(context.tr(AppText.cancel)),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text(StartScreeningText.confirm),
+          child: Text(context.tr(AppText.startConfirm)),
         ),
       ],
     ),
   );
   return confirmed == true;
 }
-
-/// Text for starting a screening (gathered here for localisation later).
-abstract final class StartScreeningText {
-  static const starting = 'Starting the screening…';
-  static const title = 'Before you start';
-  static String intro(String name) =>
-      'Please confirm the following before $name begins this screening:';
-  static List<String> points(String name) => [
-        'I am $name\'s parent or guardian, or I have their permission for '
-            'this screening.',
-        '$name is ready to play now, and I will stay nearby.',
-        'I understand that Meekz gives preliminary screening indicators '
-            'only, not a professional assessment.',
-      ];
-  static const cancel = 'Cancel';
-  static const confirm = 'I confirm, start';
-
-  static const openTitle = 'Unfinished screening';
-  static String openMessage(String name, String? date, int done) =>
-      '$name has a screening that was started${date == null ? '' : ' on $date'} '
-      'and is not finished ($done of 3 activities done).';
-  static const discardNote = 'If you discard it, the activities already '
-      'played in it will not be used in any report.';
-  static const resume = 'Resume';
-  static const discardAndNew = 'Discard and start new';
-}
-
 /// Explains that consent is needed, with a way to the Account screen.
 Future<void> showConsentNeeded(BuildContext context) async {
   final review = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text(ConsentGateText.title),
-      content: const Text(ConsentGateText.message),
+      title: Text(context.tr(AppText.consentGateTitle)),
+      content: Text(context.tr(AppText.consentGateMessage)),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text(ConsentGateText.close),
+          child: Text(context.tr(AppText.consentGateClose)),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text(ConsentGateText.review),
+          child: Text(context.tr(AppText.consentGateReview)),
         ),
       ],
     ),
@@ -248,16 +219,21 @@ Future<void> showConsentNeeded(BuildContext context) async {
     context.push(MeekzRoutes.account);
   }
 }
+/// What the adult confirms before a screening starts.
+List<String> startScreeningPoints(LanguageCode language, String name) => [
+      for (final key in const [
+        AppText.startPoint1,
+        AppText.startPoint2,
+        AppText.startPoint3,
+      ])
+        appText(language, key, {'name': name}),
+    ];
 
-/// Text for withdrawn consent (gathered here for localisation later).
-abstract final class ConsentGateText {
-  static const title = 'Consent needed';
-  static const message = 'You have withdrawn consent, so new screenings '
-      'cannot be started or continued. Your saved results are still here. '
-      'To screen again, give consent on the Account screen.';
-  static const close = 'Close';
-  static const review = 'Go to Account';
-  static const notice = 'Consent withdrawn: new screenings are paused.';
-  static const blocked = 'Consent has been withdrawn, so this activity '
-      'cannot be played. You can give consent again on the Account screen.';
-}
+/// The message about an unfinished screening; [date] may be unknown.
+String openScreeningMessage(
+        LanguageCode language, String name, String? date, int done) =>
+    date == null
+        ? appText(language, AppText.startOpenMessage,
+            {'name': name, 'done': '$done'})
+        : appText(language, AppText.startOpenMessageOn,
+            {'name': name, 'date': date, 'done': '$done'});

@@ -7,6 +7,9 @@ import '../services/data_deletion_service.dart';
 import '../services/friendly_error.dart';
 import 'meekz_theme.dart';
 import 'shared_widgets.dart';
+import '../services/app_strings.dart';
+import 'app_language_scope.dart';
+import '../models/app_enums.dart';
 
 /// The two ways to remove a child, with honest wording and a confirmation
 /// that names the child:
@@ -31,7 +34,7 @@ Future<bool> _confirm(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text(ChildDeletionText.cancel),
+          child: Text(context.tr(AppText.cancel)),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
@@ -47,9 +50,9 @@ Future<bool> _confirm(
 /// Asks before moving [name] to the Recycle Bin.
 Future<bool> confirmMoveToBin(BuildContext context, String name) => _confirm(
       context,
-      title: ChildDeletionText.binTitle,
-      message: ChildDeletionText.binMessage(name),
-      confirm: ChildDeletionText.moveToBin,
+      title: context.tr(AppText.deletionBinTitle),
+      message: binMessageText(context.language, name),
+      confirm: context.tr(AppText.deletionMoveToBin),
     );
 
 /// Moves [child] to the Recycle Bin after asking. True if moved.
@@ -67,7 +70,7 @@ Future<bool> moveChildToBin(
     ref.invalidate(deletedChildrenProvider(uid));
     return true;
   } catch (e) {
-    if (context.mounted) _snack(context, friendlyErrorMessage(e), error: true);
+    if (context.mounted) _snack(context, friendlyErrorMessage(e, context.language), error: true);
     return false;
   }
 }
@@ -78,12 +81,13 @@ Future<bool> deleteChildForever(
     BuildContext context, WidgetRef ref, ChildProfile child) async {
   final uid = ref.read(currentUidProvider);
   final name = child.nameOrNickname;
+  final language = context.language;
   if (uid == null ||
       !await _confirm(
         context,
-        title: ChildDeletionText.foreverTitle(name),
-        message: ChildDeletionText.foreverMessage(name),
-        confirm: ChildDeletionText.deleteForever,
+        title: context.tr(AppText.deletionForeverTitle, {'name': name}),
+        message: context.tr(AppText.deletionForeverMessage, {'name': name}),
+        confirm: context.tr(AppText.deletionDeleteForever),
       ) ||
       !context.mounted) {
     return false;
@@ -94,19 +98,22 @@ Future<bool> deleteChildForever(
   try {
     await runWithProgress(
       context,
-      ChildDeletionText.deleting,
+      context.tr(AppText.deletionDeleting),
       () => ref
           .read(dataDeletionServiceProvider)
           .deleteChildPermanently(userId: uid, childId: child.childId),
     );
     done = true;
   } catch (e) {
-    problem = '${friendlyErrorMessage(e)} ${ChildDeletionText.unfinished}';
+    problem = '${friendlyErrorMessage(e, language)} '
+        '${appText(language, AppText.deletionUnfinished)}';
   }
   ref.invalidate(childrenProvider(uid));
   ref.invalidate(deletedChildrenProvider(uid));
   messenger.showSnackBar(SnackBar(
-    content: Text(done ? ChildDeletionText.deleted(name) : problem!),
+    content: Text(done
+        ? appText(language, AppText.deletionDeleted, {'name': name})
+        : problem!),
     backgroundColor: done ? MeekzColors.primary : MeekzColors.danger,
   ));
   return done;
@@ -118,36 +125,16 @@ void _snack(BuildContext context, String text, {bool error = false}) {
     backgroundColor: error ? MeekzColors.danger : MeekzColors.primary,
   ));
 }
+/// The question before a profile goes to the Recycle Bin.
+String binMessageText(LanguageCode language, String name) => appText(
+      language,
+      AppText.deletionBinMessage,
+      {
+        'name': name.isEmpty ? appText(language, AppText.deletionThisProfile) : name,
+        'days': '${DataDeletionService.recycleBinDays}',
+      },
+    );
 
-/// Text for removing a child (gathered here for localisation later).
-abstract final class ChildDeletionText {
-  static const moreOptions = 'More options';
-  static const cancel = 'Cancel';
-
-  static const moveToBin = 'Move to Recycle Bin';
-  static const binTitle = 'Move to Recycle Bin?';
-  static String binMessage(String name) =>
-      '${name.isEmpty ? 'This profile' : name} will be moved to the Recycle '
-      'Bin with all screening results. You can restore it from the Recycle '
-      'Bin on the home screen within '
-      '${DataDeletionService.recycleBinDays} days; after that it is deleted '
-      'permanently.';
-
-  static const deleteForever = 'Delete permanently';
-  static String foreverTitle(String name) => 'Delete $name permanently?';
-  static String foreverMessage(String name) =>
-      'This deletes $name\'s profile and all of their screenings, game '
-      'results and reports from Meekz. This cannot be undone.';
-  static const deleting = 'Deleting…';
-  static String deleted(String name) => '$name was deleted permanently.';
-  static const unfinished = 'The deletion is not finished yet. It will '
-      'finish when you open the Recycle Bin, or you can try again there.';
-
-  static const binExplainer = 'Profiles here are hidden from the home screen '
-      'and keep their results. Each one is deleted permanently '
-      '${DataDeletionService.recycleBinDays} days after it was moved here. '
-      'Meekz does this when you open the Recycle Bin.';
-  static String goesOn(String date) => 'Deleted permanently after $date';
-  static const pending = 'Deletion not finished';
-  static const finishDeleting = 'Finish deleting';
-}
+/// The explanation at the top of the Recycle Bin.
+String binExplainerText(LanguageCode language) => appText(language,
+    AppText.deletionBinExplainer, {'days': '${DataDeletionService.recycleBinDays}'});

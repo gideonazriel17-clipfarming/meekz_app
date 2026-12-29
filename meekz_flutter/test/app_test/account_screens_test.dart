@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meekz/models/app_enums.dart';
 import 'package:meekz/screens/auth/privacy_screen.dart';
 import 'package:meekz/services/app_router.dart';
-import 'package:meekz/widgets/start_screening.dart';
 
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
@@ -91,11 +90,11 @@ void main() {
 
       app.router.go(MeekzRoutes.dashboard);
       await settle(tester);
-      expect(find.text(ConsentGateText.notice), findsOneWidget);
+      expect(find.text(en(AppText.consentGateNotice)), findsOneWidget);
       final sessionsBefore = fs.table('screeningSessions').length;
       await tapText(tester, 'Start Screening');
-      expect(find.text(ConsentGateText.title), findsOneWidget);
-      expect(find.text(StartScreeningText.title), findsNothing);
+      expect(find.text(en(AppText.consentGateTitle)), findsOneWidget);
+      expect(find.text(en(AppText.startTitle)), findsNothing);
       expect(fs.table('screeningSessions').length, sessionsBefore);
     });
 
@@ -105,7 +104,7 @@ void main() {
       seedSession(fs, 'open1', status: 'in_progress');
       await pumpMeekz(tester, fs,
           location: '/children/c1/sessions/open1/game/literacy');
-      expect(find.text(ConsentGateText.blocked), findsOneWidget);
+      expect(find.text(en(AppText.consentGateBlocked)), findsOneWidget);
       expect(
           fs
               .table('gameResults')

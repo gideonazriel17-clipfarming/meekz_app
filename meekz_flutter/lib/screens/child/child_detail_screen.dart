@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../models/app_disclaimer.dart';
 import '../../models/app_enums.dart';
@@ -62,7 +61,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
         _entries = entries;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyErrorMessage(e));
+      if (mounted) setState(() => _error = friendlyErrorMessage(e, context.language));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -130,23 +129,23 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.edit_outlined),
-            tooltip: ChildDetailText.edit,
+            tooltip: context.tr(AppText.childEdit),
             onPressed: () => _open(
                 MeekzRoutes.childEdit.replaceAll(':childId', child.childId)),
           ),
           // Removing a child is easy to find here (Phase 1).
           PopupMenuButton<_ChildAction>(
-            tooltip: ChildDeletionText.moreOptions,
+            tooltip: context.tr(AppText.deletionMoreOptions),
             onSelected: (action) => _remove(child, action),
-            itemBuilder: (context) => const [
+            itemBuilder: (context) => [
               PopupMenuItem(
                 value: _ChildAction.moveToBin,
-                child: Text(ChildDeletionText.moveToBin),
+                child: Text(context.tr(AppText.deletionMoveToBin)),
               ),
               PopupMenuItem(
                 value: _ChildAction.deleteForever,
-                child: Text(ChildDeletionText.deleteForever,
-                    style: TextStyle(color: MeekzColors.danger)),
+                child: Text(context.tr(AppText.deletionDeleteForever),
+                    style: const TextStyle(color: MeekzColors.danger)),
               ),
             ],
           ),
@@ -158,8 +157,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 48),
           children: [
             Text(
-              ChildDetailText.ageAndLanguage(
-                  child.age, _languageName(child.preferredLanguage)),
+              context.tr(AppText.childAgeAndLanguage, {'age': '${child.age}', 'language': languageName(child.preferredLanguage)}),
               style: textTheme.bodyMedium?.copyWith(color: MeekzColors.muted),
             ),
             const SizedBox(height: 16),
@@ -171,13 +169,13 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
                 children: [
                   Text(
                     latestDate == null
-                        ? ChildDetailText.notScreened
-                        : ChildDetailText.lastScreened(_formatDate(latestDate)),
+                        ? context.tr(AppText.childNotScreened)
+                        : context.tr(AppText.childLastScreened, {'date': formatDate(context.language, latestDate)}),
                     style: textTheme.titleMedium,
                   ),
                   const SizedBox(height: 12),
                   MeekzButton(
-                    label: ChildDetailText.startNew,
+                    label: context.tr(AppText.childStartNew),
                     icon: Icons.play_arrow_rounded,
                     onPressed: () async {
                       await startOrResumeScreening(context, ref, child);
@@ -190,7 +188,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
             if (canCompare) ...[
               const SizedBox(height: 12),
               MeekzButton(
-                label: ChildDetailText.compare,
+                label: context.tr(AppText.childCompare),
                 icon: Icons.compare_arrows_rounded,
                 variant: MeekzButtonVariant.secondary,
                 onPressed: () => _open(
@@ -200,10 +198,10 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
             const SizedBox(height: 24),
 
             // ── History ────────────────────────────────────────────────
-            const SectionHeader(title: ChildDetailText.history),
+            SectionHeader(title: context.tr(AppText.childHistory)),
             const SizedBox(height: 12),
             if (_entries.isEmpty)
-              Text(ChildDetailText.noHistory,
+              Text(context.tr(AppText.childNoHistory),
                   style:
                       textTheme.bodyMedium?.copyWith(color: MeekzColors.muted))
             else
@@ -235,12 +233,12 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
 
 enum _ChildAction { moveToBin, deleteForever }
 
-String _formatDate(DateTime date) => DateFormat('d MMM yyyy').format(date);
-
-String _languageName(LanguageCode language) => switch (language) {
-      LanguageCode.en => 'English',
-      LanguageCode.ms => 'Bahasa Melayu',
-      LanguageCode.zh => '中文',
+/// The label for each kind of screening in the history list.
+AppText historyKindText(HistoryKind kind) => switch (kind) {
+      HistoryKind.completed => AppText.historyCompleted,
+      HistoryKind.endedEarly => AppText.historyEndedEarly,
+      HistoryKind.unfinished => AppText.historyUnfinished,
+      HistoryKind.discarded => AppText.historyDiscarded,
     };
 
 class _HistoryTile extends StatelessWidget {
@@ -264,12 +262,12 @@ class _HistoryTile extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  date == null ? ChildDetailText.noDate : _formatDate(date),
+                  date == null ? context.tr(AppText.dateNotRecorded) : formatDate(context.language, date),
                   style: textTheme.titleMedium,
                 ),
               ),
               _Tag(
-                ChildDetailText.kind(entry.kind),
+                context.tr(historyKindText(entry.kind)),
                 entry.kind == HistoryKind.discarded
                     ? MeekzColors.muted
                     : MeekzColors.primary,
@@ -286,19 +284,18 @@ class _HistoryTile extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                ChildDetailText.activities(
-                    entry.session.domainsCompleted.length),
+                context.tr(AppText.childActivities, {'done': '${entry.session.domainsCompleted.length}'}),
                 style: textTheme.bodyMedium?.copyWith(color: MeekzColors.muted),
               ),
               if (entry.hasReport && classification != null) ...[
-                Text(ChildDetailText.overall, style: textTheme.bodyMedium),
+                Text(context.tr(AppText.overallIndicator), style: textTheme.bodyMedium),
                 IndicatorPill(indicator: classification.overallIndicator),
               ],
               // Reliability is shown only when it needs attention.
               if (entry.hasReport &&
                   reliability != null &&
                   reliability != ReliabilityFlag.valid)
-                _Tag(ChildDetailText.reliability(reliability),
+                _Tag(context.tr(reliabilityText(reliability)),
                     MeekzColors.indicatorModerate),
             ],
           ),
@@ -331,33 +328,4 @@ class _Tag extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Text for the child screen (gathered here for localisation later).
-abstract final class ChildDetailText {
-  static const edit = 'Edit profile';
-  static String ageAndLanguage(int age, String language) =>
-      'Age $age  ·  $language';
-  // "Screen again" wording (user decision, 21 Dec 2026): no advice on when.
-  static String lastScreened(String date) => 'Last screened: $date.';
-  static const notScreened = 'Not screened yet.';
-  static const startNew = 'Start a new screening';
-  static const compare = 'Compare two screenings';
-  static const history = 'Screening history';
-  static const noHistory = 'No screenings yet.';
-  static const noDate = 'Date not recorded';
-  static const overall = 'Overall indicator';
-  static String activities(int done) => '$done of 3 activities';
-  static String kind(HistoryKind kind) => switch (kind) {
-        HistoryKind.completed => 'Completed',
-        HistoryKind.endedEarly => 'Ended early',
-        HistoryKind.unfinished => 'Not finished',
-        HistoryKind.discarded => 'Discarded',
-      };
-  // Locked display names: caution = Review needed, invalid = Incomplete.
-  static String reliability(ReliabilityFlag flag) => switch (flag) {
-        ReliabilityFlag.valid => 'Reliable',
-        ReliabilityFlag.caution => 'Review needed',
-        ReliabilityFlag.invalid => 'Incomplete',
-      };
 }

@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/firestore_date.dart';
 import 'firestore_paths.dart';
 import 'meekz_exception.dart';
+import 'app_strings.dart';
 
 /// Permanent deletion of a child's data, of all of an adult's data, and
 /// the Recycle Bin's 30-day clean-up. Everything runs in the app (the
@@ -57,7 +58,7 @@ class DataDeletionService {
     final childRef = _children.doc(childId);
     final data = (await childRef.get()).data();
     if (data == null || data['userId'] != userId) {
-      throw const MeekzException(DeletionText.childNotFound);
+      throw const MeekzException.text(AppText.deletionChildNotFound);
     }
     if (data['deletionPending'] != true) {
       await childRef.update({
@@ -130,12 +131,4 @@ class DataDeletionService {
       await batch.commit();
     }
   }
-}
-
-/// Text for deletion (gathered here for localisation later).
-abstract final class DeletionText {
-  static const childNotFound = 'This child profile could not be found. It '
-      'may already have been deleted.';
-  static const cannotRestore = 'This profile is being deleted permanently '
-      'and cannot be restored.';
 }

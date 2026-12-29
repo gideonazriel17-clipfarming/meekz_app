@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
 import '../../models/child_profile.dart';
 import '../../models/app_enums.dart';
 import '../../services/data_deletion_service.dart';
@@ -28,7 +27,7 @@ class DashboardScreen extends ConsumerWidget {
       loading: () => const Scaffold(body: LoadingBody()),
       error: (e, _) => Scaffold(
           body: ErrorBody(
-              message: friendlyErrorMessage(e),
+              message: friendlyErrorMessage(e, context.language),
               onRetry: () => ref.invalidate(authStateProvider))),
       data: (user) {
         if (user == null) {
@@ -85,7 +84,7 @@ class _DashboardContent extends ConsumerWidget {
           ),
           IconButton(
             icon: const Icon(Icons.logout_rounded),
-            tooltip: 'Sign out',
+            tooltip: context.tr(AppText.signOut),
             onPressed: () async {
               await ref.read(authServiceProvider).logout();
               if (context.mounted) context.go(MeekzRoutes.auth);
@@ -98,7 +97,7 @@ class _DashboardContent extends ConsumerWidget {
         backgroundColor: MeekzColors.primary,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded),
-        label: Text('Add Child',
+        label: Text(context.tr(AppText.addChild),
             style: GoogleFonts.quicksand(fontWeight: FontWeight.w700)),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MeekzRadius.xl)),
@@ -127,13 +126,14 @@ class _DashboardContent extends ConsumerWidget {
               MeekzCard(
                 color: MeekzColors.indicatorModerateBg,
                 onTap: () => context.push(MeekzRoutes.account),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.info_outline_rounded,
+                    const Icon(Icons.info_outline_rounded,
                         color: MeekzColors.warning),
-                    SizedBox(width: 10),
-                    Expanded(child: Text(ConsentGateText.notice)),
-                    Icon(Icons.chevron_right_rounded),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: Text(context.tr(AppText.consentGateNotice))),
+                    const Icon(Icons.chevron_right_rounded),
                   ],
                 ),
               ),
@@ -142,19 +142,20 @@ class _DashboardContent extends ConsumerWidget {
 
             // ── Children list ────────────────────────────────────────────
             SectionHeader(
-              title: 'Children',
-              subtitle: DashboardText.childrenHint,
+              title: context.tr(AppText.dashboardChildren),
+              subtitle: context.tr(AppText.dashboardChildrenHint),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_sweep_rounded, color: MeekzColors.muted, size: 24),
-                tooltip: 'Recycle Bin',
+                tooltip: context.tr(AppText.dashboardRecycleBin),
                 onPressed: () => _showRecycleBin(context, ref),
               ),
             ),
             const SizedBox(height: 16),
             childrenAsync.when(
-              loading: () => const LoadingBody(message: 'Loading profiles…'),
+              loading: () => LoadingBody(
+                  message: context.tr(AppText.dashboardLoadingProfiles)),
               error: (e, _) => ErrorBody(
-                message: friendlyErrorMessage(e),
+                message: friendlyErrorMessage(e, context.language),
                 onRetry: () => ref.invalidate(childrenProvider(uid)),
               ),
               data: (children) => children.isEmpty
@@ -180,14 +181,6 @@ class _GreetingHeader extends StatelessWidget {
   const _GreetingHeader({required this.name, required this.role});
   final String name;
   final AdultRole role;
-
-  String get _roleLabel => switch (role) {
-        AdultRole.parent => 'Parent',
-        AdultRole.teacher => 'Teacher',
-        AdultRole.schoolCounselor => 'School Counsellor',
-        AdultRole.supportPersonnel => 'Support Personnel',
-        AdultRole.admin => 'Admin',
-      };
 
   @override
   Widget build(BuildContext context) {
@@ -221,7 +214,7 @@ class _GreetingHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Hello, $name 👋',
+                    context.tr(AppText.dashboardHello, {'name': name}),
                     style: GoogleFonts.quicksand(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
@@ -230,7 +223,7 @@ class _GreetingHeader extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _roleLabel,
+                    context.tr(roleFullText(role)),
                     style: GoogleFonts.quicksand(
                         fontSize: 13,
                         color: Colors.white.withValues(alpha: 0.8)),
@@ -247,7 +240,7 @@ class _GreetingHeader extends StatelessWidget {
                     color: Colors.white.withValues(alpha: 0.3), width: 1.5),
               ),
               child: Text(
-                _roleLabel,
+                context.tr(roleFullText(role)),
                 style: GoogleFonts.quicksand(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -270,11 +263,7 @@ class _ChildCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final langLabel = switch (child.preferredLanguage) {
-      LanguageCode.en => 'English',
-      LanguageCode.ms => 'Bahasa Melayu',
-      LanguageCode.zh => '中文',
-    };
+    final langLabel = languageName(child.preferredLanguage);
 
     // Tapping a child opens their screen: details, history and reports.
     return MeekzCard(
@@ -327,7 +316,8 @@ class _ChildCard extends ConsumerWidget {
                       ),
                     ),
                     Text(
-                      'Age ${child.age}  ·  $langLabel',
+                      context.tr(AppText.childAgeAndLanguage,
+                          {'age': '${child.age}', 'language': langLabel}),
                       style: GoogleFonts.quicksand(
                           fontSize: 13, color: MeekzColors.muted),
                     ),
@@ -348,7 +338,7 @@ class _ChildCard extends ConsumerWidget {
           Divider(color: MeekzColors.border.withValues(alpha: 0.7)),
           const SizedBox(height: 12),
           MeekzButton(
-            label: 'Start Screening',
+            label: context.tr(AppText.dashboardStartScreening),
             onPressed: () => startOrResumeScreening(context, ref, child),
             icon: Icons.play_arrow_rounded,
           ),
@@ -383,7 +373,7 @@ class _EmptyChildState extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              'No children added yet',
+              context.tr(AppText.dashboardNoChildren),
               style: GoogleFonts.quicksand(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
@@ -391,7 +381,7 @@ class _EmptyChildState extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Tap "Add Child" to create a profile\nand begin a screening session.',
+              context.tr(AppText.dashboardNoChildrenHint),
               textAlign: TextAlign.center,
               style: GoogleFonts.quicksand(fontSize: 14, color: MeekzColors.muted),
             ),
@@ -399,7 +389,7 @@ class _EmptyChildState extends StatelessWidget {
             SizedBox(
               width: 220,
               child: MeekzButton(
-                label: 'Add Child',
+                label: context.tr(AppText.addChild),
                 onPressed: () => context.push(MeekzRoutes.childNew),
                 icon: Icons.add_rounded,
               ),
@@ -441,7 +431,7 @@ class _RecycleBinSheet extends ConsumerStatefulWidget {
 
 class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
   bool _tidying = true;
-  String? _tidyProblem;
+  Object? _tidyProblem; // the error; shown in the interface language
 
   String get uid => widget.uid;
 
@@ -458,7 +448,7 @@ class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
     try {
       await ref.read(dataDeletionServiceProvider).tidyRecycleBin(userId: uid);
     } catch (e) {
-      _tidyProblem = friendlyErrorMessage(e);
+      _tidyProblem = e;
     }
     ref.invalidate(deletedChildrenProvider(uid));
     if (mounted) setState(() => _tidying = false);
@@ -485,7 +475,8 @@ class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Restored ${child.nameOrNickname} successfully!',
+              context.tr(AppText.dashboardRestored,
+                  {'name': child.nameOrNickname}),
               style: GoogleFonts.quicksand(),
             ),
             backgroundColor: MeekzColors.primary,
@@ -498,7 +489,7 @@ class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              friendlyErrorMessage(e),
+              friendlyErrorMessage(e, context.language),
               style: GoogleFonts.quicksand(),
             ),
             backgroundColor: MeekzColors.danger,
@@ -523,7 +514,7 @@ class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Recycle Bin ♻️',
+                  '${context.tr(AppText.dashboardRecycleBin)} ♻️',
                   style: GoogleFonts.quicksand(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
@@ -538,7 +529,7 @@ class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              ChildDeletionText.binExplainer,
+              binExplainerText(context.language),
               style: GoogleFonts.quicksand(
                 fontSize: 13,
                 color: MeekzColors.muted,
@@ -547,7 +538,7 @@ class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
             if (_tidyProblem != null) ...[
               const SizedBox(height: 8),
               Text(
-                _tidyProblem!,
+                friendlyErrorMessage(_tidyProblem!, context.language),
                 style: GoogleFonts.quicksand(
                     fontSize: 13, color: MeekzColors.danger),
               ),
@@ -596,7 +587,7 @@ class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
                                       style: TextStyle(fontSize: 40)),
                                   const SizedBox(height: 12),
                                   Text(
-                                    'Recycle Bin is empty',
+                                    context.tr(AppText.dashboardBinEmpty),
                                     style: GoogleFonts.quicksand(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
@@ -644,12 +635,15 @@ class _BinItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final deletedAt = child.deletedAt;
     final status = child.deletionPending
-        ? ChildDeletionText.pending
+        ? context.tr(AppText.deletionPending)
         : deletedAt == null
             ? null
-            : ChildDeletionText.goesOn(DateFormat('d MMM yyyy').format(
-                deletedAt.add(const Duration(
-                    days: DataDeletionService.recycleBinDays))));
+            : context.tr(AppText.deletionGoesOn, {
+                'date': formatDate(
+                    context.language,
+                    deletedAt.add(const Duration(
+                        days: DataDeletionService.recycleBinDays))),
+              });
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
@@ -688,7 +682,7 @@ class _BinItem extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Age ${child.age}',
+                      context.tr(AppText.childAge, {'age': '${child.age}'}),
                       style: GoogleFonts.quicksand(
                         fontSize: 12,
                         color: MeekzColors.muted,
@@ -720,7 +714,7 @@ class _BinItem extends StatelessWidget {
                   onPressed: onRestore,
                   icon: const Icon(Icons.restore_from_trash_rounded, size: 16),
                   label: Text(
-                    'Restore',
+                    context.tr(AppText.dashboardRestore),
                     style: GoogleFonts.quicksand(fontWeight: FontWeight.w700),
                   ),
                   style: TextButton.styleFrom(
@@ -732,8 +726,8 @@ class _BinItem extends StatelessWidget {
                 icon: const Icon(Icons.delete_forever_rounded, size: 16),
                 label: Text(
                   child.deletionPending
-                      ? ChildDeletionText.finishDeleting
-                      : ChildDeletionText.deleteForever,
+                      ? context.tr(AppText.deletionFinishDeleting)
+                      : context.tr(AppText.deletionDeleteForever),
                   style: GoogleFonts.quicksand(fontWeight: FontWeight.w700),
                 ),
                 style: TextButton.styleFrom(
@@ -746,10 +740,4 @@ class _BinItem extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Text added for app completion (gathered here for localisation later).
-abstract final class DashboardText {
-  static const childrenHint =
-      'Tap a child to see their screenings, or "Start Screening" to begin.';
 }

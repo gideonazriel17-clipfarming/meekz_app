@@ -9,6 +9,7 @@ import 'package:meekz/widgets/child_deletion.dart';
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
 import 'test_support.dart';
+import 'package:meekz/services/app_strings.dart';
 
 const _detail = '/children/c1';
 
@@ -30,7 +31,7 @@ void main() {
   });
 
   Future<void> openMenuItem(WidgetTester tester, String item) async {
-    await tester.tap(find.byTooltip(ChildDeletionText.moreOptions));
+    await tester.tap(find.byTooltip(en(AppText.deletionMoreOptions)));
     await settle(tester);
     await tester.tap(find.text(item).last);
     await settle(tester);
@@ -49,11 +50,11 @@ void main() {
     testWidgets('asks first, naming the child; Cancel deletes nothing',
         (tester) async {
       await pumpMeekz(tester, fs, location: _detail);
-      await openMenuItem(tester, ChildDeletionText.deleteForever);
-      expect(find.text(ChildDeletionText.foreverTitle('Adam')), findsOneWidget);
+      await openMenuItem(tester, en(AppText.deletionDeleteForever));
+      expect(find.text(en(AppText.deletionForeverTitle, {'name': 'Adam'})), findsOneWidget);
       expect(
-          find.text(ChildDeletionText.foreverMessage('Adam')), findsOneWidget);
-      await tester.tap(find.text(ChildDeletionText.cancel));
+          find.text(en(AppText.deletionForeverMessage, {'name': 'Adam'})), findsOneWidget);
+      await tester.tap(find.text(en(AppText.cancel)));
       await settle(tester);
       expect(fs.read('children', 'c1'), isNotNull);
       expect(adamDocs(), 5);
@@ -62,34 +63,34 @@ void main() {
     testWidgets('confirming deletes the child and all their data',
         (tester) async {
       final app = await pumpMeekz(tester, fs, location: _detail);
-      await openMenuItem(tester, ChildDeletionText.deleteForever);
-      await tester.tap(find.text(ChildDeletionText.deleteForever).last);
+      await openMenuItem(tester, en(AppText.deletionDeleteForever));
+      await tester.tap(find.text(en(AppText.deletionDeleteForever)).last);
       await settle(tester, 20);
       expect(fs.read('children', 'c1'), isNull);
       expect(adamDocs(), 0);
       expect(fs.read('children', 'c2'), isNotNull);
       expect(app.path, MeekzRoutes.dashboard);
-      expect(find.text(ChildDeletionText.deleted('Adam')), findsOneWidget);
+      expect(find.text(en(AppText.deletionDeleted, {'name': 'Adam'})), findsOneWidget);
       expect(find.text('Adam'), findsNothing);
     });
 
     testWidgets('if it fails half-way, says so calmly and how it will finish',
         (tester) async {
       await pumpMeekz(tester, fs, location: _detail);
-      await openMenuItem(tester, ChildDeletionText.deleteForever);
+      await openMenuItem(tester, en(AppText.deletionDeleteForever));
       fs.failAfterWrites = 1;
-      await tester.tap(find.text(ChildDeletionText.deleteForever).last);
+      await tester.tap(find.text(en(AppText.deletionDeleteForever)).last);
       await settle(tester, 20);
-      expect(find.textContaining(ChildDeletionText.unfinished), findsOneWidget);
+      expect(find.textContaining(en(AppText.deletionUnfinished)), findsOneWidget);
       expect(fs.read('children', 'c1')!['deletionPending'], isTrue);
     });
   });
 
   testWidgets('Move to Recycle Bin from the child\'s screen', (tester) async {
     final app = await pumpMeekz(tester, fs, location: _detail);
-    await openMenuItem(tester, ChildDeletionText.moveToBin);
-    expect(find.text(ChildDeletionText.binMessage('Adam')), findsOneWidget);
-    await tester.tap(find.text(ChildDeletionText.moveToBin).last);
+    await openMenuItem(tester, en(AppText.deletionMoveToBin));
+    expect(find.text(binMessageText(LanguageCode.en, 'Adam')), findsOneWidget);
+    await tester.tap(find.text(en(AppText.deletionMoveToBin)).last);
     await settle(tester);
     expect(fs.read('children', 'c1')!['isDeleted'], isTrue);
     expect(adamDocs(), 5, reason: 'results are kept in the Recycle Bin');
@@ -112,10 +113,10 @@ void main() {
       seedChild(fs, 'b1',
           name: 'Binned', deleted: true, deletedAt: DateTime(2026, 12, 19));
       await openBin(tester);
-      expect(find.text(ChildDeletionText.binExplainer), findsOneWidget);
+      expect(find.text(binExplainerText(LanguageCode.en)), findsOneWidget);
       expect(find.text('Binned'), findsOneWidget);
       expect(
-          find.text(ChildDeletionText.goesOn('18 Jan 2027')), findsOneWidget);
+          find.text(en(AppText.deletionGoesOn, {'date': '18 Jan 2027'})), findsOneWidget);
     });
 
     testWidgets('opening it deletes profiles there for 30 days or more',
@@ -137,11 +138,11 @@ void main() {
       seedChild(fs, 'b1',
           name: 'Binned', deleted: true, deletedAt: DateTime(2026, 12, 19));
       await openBin(tester);
-      await tester.tap(find.text(ChildDeletionText.deleteForever));
+      await tester.tap(find.text(en(AppText.deletionDeleteForever)));
       await settle(tester);
       expect(
-          find.text(ChildDeletionText.foreverTitle('Binned')), findsOneWidget);
-      await tester.tap(find.text(ChildDeletionText.deleteForever).last);
+          find.text(en(AppText.deletionForeverTitle, {'name': 'Binned'})), findsOneWidget);
+      await tester.tap(find.text(en(AppText.deletionDeleteForever)).last);
       await settle(tester, 20);
       expect(fs.read('children', 'b1'), isNull);
     });
@@ -159,15 +160,15 @@ void main() {
   testWidgets('the child form uses the same Recycle Bin wording',
       (tester) async {
     await pumpMeekz(tester, fs, location: '/children/c1/edit');
-    await tester.ensureVisible(find.text(ChildDeletionText.moveToBin));
+    await tester.ensureVisible(find.text(en(AppText.deletionMoveToBin)));
     await settle(tester);
-    await tester.tap(find.text(ChildDeletionText.moveToBin));
+    await tester.tap(find.text(en(AppText.deletionMoveToBin)));
     await settle(tester);
     final dialog = find.byType(AlertDialog);
     expect(
         find.descendant(
             of: dialog,
-            matching: find.text(ChildDeletionText.binMessage('Adam'))),
+            matching: find.text(binMessageText(LanguageCode.en, 'Adam'))),
         findsOneWidget);
   });
 }

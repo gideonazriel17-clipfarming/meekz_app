@@ -2,11 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meekz/game_content/go_no_go.dart';
 import 'package:meekz/models/app_enums.dart';
 import 'package:meekz/screens/game/go_no_go_game.dart';
-import 'package:meekz/services/session_progress_service.dart';
 
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
 import 'test_support.dart';
+import 'package:meekz/services/app_strings.dart';
 
 String _menu(String sessionId) => '/children/c1/sessions/$sessionId/assessment';
 String _game(String sessionId, String domain) =>
@@ -65,7 +65,7 @@ void main() {
       seedSession(fs, 's1', done: ['attention']);
       await saveResult(fs, 's1', ScreeningDomain.attention);
       await pumpMeekz(tester, fs, location: _game('s1', 'attention'));
-      expect(find.text(ProgressText.alreadyDone), findsOneWidget);
+      expect(find.text(en(AppText.progressAlreadyDone)), findsOneWidget);
       expect(find.byType(GoNoGoGame), findsNothing);
     });
 

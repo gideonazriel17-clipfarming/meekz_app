@@ -5,11 +5,11 @@ import 'package:meekz/screens/child/child_detail_screen.dart';
 import 'package:meekz/screens/child/compare_screen.dart';
 import 'package:meekz/services/app_router.dart';
 import 'package:meekz/services/screening_history_service.dart';
-import 'package:meekz/widgets/start_screening.dart';
 
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
 import 'test_support.dart';
+import 'package:meekz/services/app_strings.dart';
 
 const _detail = '/children/c1';
 const _compare = '/children/c1/compare';
@@ -51,11 +51,11 @@ void main() {
       expect(find.text('3 Dec 2026'), findsOneWidget);
       expect(find.text('1 Dec 2026'), findsOneWidget);
       for (final kind in HistoryKind.values) {
-        expect(find.text(ChildDetailText.kind(kind)), findsOneWidget,
+        expect(find.text(en(historyKindText(kind))), findsOneWidget,
             reason: '$kind');
       }
-      expect(find.text(ChildDetailText.activities(3)), findsOneWidget);
-      expect(find.text(ChildDetailText.activities(1)), findsNWidgets(2));
+      expect(find.text(en(AppText.childActivities, {'done': '3'})), findsOneWidget);
+      expect(find.text(en(AppText.childActivities, {'done': '1'})), findsNWidgets(2));
       expect(find.text('Moderate'), findsOneWidget);
       expect(find.text('Low'), findsOneWidget);
       expect(find.text('Review needed'), findsOneWidget);
@@ -68,9 +68,9 @@ void main() {
       seedFinished(fs, 'b', 10);
       seedSession(fs, 'open', createdAt: DateTime(2026, 12, 15, 9));
       await pumpMeekz(tester, fs, location: _detail);
-      expect(find.text(ChildDetailText.lastScreened('10 Dec 2026')),
+      expect(find.text(en(AppText.childLastScreened, {'date': '10 Dec 2026'})),
           findsOneWidget);
-      expect(find.text(ChildDetailText.startNew), findsOneWidget);
+      expect(find.text(en(AppText.childStartNew)), findsOneWidget);
       for (final word in ['week', 'month', 'year', 'should screen', 'every']) {
         expect(find.textContaining(word, findRichText: true), findsNothing,
             reason: word);
@@ -79,17 +79,17 @@ void main() {
 
     testWidgets('a child never screened says so', (tester) async {
       await pumpMeekz(tester, fs, location: _detail);
-      expect(find.text(ChildDetailText.notScreened), findsOneWidget);
-      expect(find.text(ChildDetailText.noHistory), findsOneWidget);
-      expect(find.text(ChildDetailText.compare), findsNothing);
+      expect(find.text(en(AppText.childNotScreened)), findsOneWidget);
+      expect(find.text(en(AppText.childNoHistory)), findsOneWidget);
+      expect(find.text(en(AppText.childCompare)), findsNothing);
     });
 
     testWidgets('Start a new screening uses the same confirmed start',
         (tester) async {
       await pumpMeekz(tester, fs, location: _detail);
-      await tester.tap(find.text(ChildDetailText.startNew));
+      await tester.tap(find.text(en(AppText.childStartNew)));
       await settle(tester);
-      expect(find.text(StartScreeningText.title), findsOneWidget);
+      expect(find.text(en(AppText.startTitle)), findsOneWidget);
     });
 
     testWidgets(
@@ -144,8 +144,8 @@ void main() {
     testWidgets('is offered on the child screen when two can be compared',
         (tester) async {
       final app = await pumpMeekz(tester, fs, location: _detail);
-      await tester.ensureVisible(find.text(ChildDetailText.compare));
-      await tester.tap(find.text(ChildDetailText.compare));
+      await tester.ensureVisible(find.text(en(AppText.childCompare)));
+      await tester.tap(find.text(en(AppText.childCompare)));
       await settle(tester);
       expect(app.path, _compare);
     });
@@ -153,8 +153,7 @@ void main() {
     testWidgets('neutral wording; latest two by default', (tester) async {
       await pumpMeekz(tester, fs, location: _compare);
       expect(
-          find.text(CompareText.line(ComparedMeasure.overall,
-              IndicatorLevel.low, IndicatorLevel.high)),
+          find.text(compareLine(LanguageCode.en, ComparedMeasure.overall, IndicatorLevel.low, IndicatorLevel.high)),
           findsOneWidget);
       expect(find.text('Overall indicator: changed from low to high.'),
           findsOneWidget);
@@ -186,7 +185,7 @@ void main() {
       expect(find.text('Overall indicator: changed from moderate to low.'),
           findsOneWidget);
       expect(find.text('Guidance from the latest screening.'), findsOneWidget);
-      expect(find.text(CompareText.guidanceFrom('9 Dec 2026')), findsOneWidget);
+      expect(find.text(en(AppText.compareGuidanceFrom, {'date': '9 Dec 2026'})), findsOneWidget);
       // The disclaimer is always shown.
       expect(
           find.textContaining('preliminary screening indicator'), findsWidgets);
@@ -199,7 +198,7 @@ void main() {
       seedChild(fs, 'c1', name: 'Adam');
       seedFinished(fs, 'only', 2);
       await pumpMeekz(tester, fs, location: _compare);
-      expect(find.text(CompareText.needTwo), findsOneWidget);
+      expect(find.text(en(AppText.compareNeedTwo)), findsOneWidget);
     });
   });
 }

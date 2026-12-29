@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import '../models/app_enums.dart';
 
 part 'app_strings_en.dart';
@@ -155,7 +156,181 @@ enum AppText {
   accountPasswordNeeded,
   accountDeleteAccountConfirm,
   accountAccountDeleted,
+
+  // ── Shared labels (indicators, reliability, history, dates) ───────────────
+  overallIndicator,
+  literacyIndicator,
+  numeracyIndicator,
+  attentionIndicator,
+  levelLow,
+  levelModerate,
+  levelHigh,
+  levelInconclusive,
+  reliabilityValid,
+  reliabilityCaution,
+  reliabilityInvalid,
+  reliabilityInvalidBody,
+  reliabilityCautionBody,
+  domainShortLiteracy,
+  domainShortNumeracy,
+  domainShortAttention,
+  historyCompleted,
+  historyEndedEarly,
+  historyUnfinished,
+  historyDiscarded,
+  dateNotRecorded,
+  referralGuidanceTitle,
+  childAge,
+  addChild,
+
+  // ── Home screen and Recycle Bin ───────────────────────────────────────────
+  dashboardChildrenHint,
+  dashboardChildren,
+  dashboardRecycleBin,
+  dashboardLoadingProfiles,
+  dashboardHello,
+  dashboardStartScreening,
+  dashboardNoChildren,
+  dashboardNoChildrenHint,
+  dashboardRestored,
+  dashboardBinEmpty,
+  dashboardRestore,
+
+  // ── Child screen ──────────────────────────────────────────────────────────
+  childEdit,
+  childAgeAndLanguage,
+  childLastScreened,
+  childNotScreened,
+  childStartNew,
+  childCompare,
+  childHistory,
+  childNoHistory,
+  childActivities,
+
+  // ── Compare screenings ────────────────────────────────────────────────────
+  compareTitle,
+  compareIntro,
+  compareFrom,
+  compareTo,
+  compareEndedEarlyNote,
+  compareNeedTwo,
+  compareChooseDifferent,
+  compareFromTo,
+  compareCaution,
+  compareGuidanceFrom,
+  compareOpenLatestReport,
+  compareStayed,
+  compareChanged,
+  compareReliability,
+
+  // ── Deleting a child profile ──────────────────────────────────────────────
+  deletionMoreOptions,
+  deletionMoveToBin,
+  deletionBinTitle,
+  deletionDeleteForever,
+  deletionForeverTitle,
+  deletionForeverMessage,
+  deletionDeleting,
+  deletionDeleted,
+  deletionUnfinished,
+  deletionGoesOn,
+  deletionPending,
+  deletionFinishDeleting,
+  deletionBinMessage,
+  deletionThisProfile,
+  deletionBinExplainer,
+
+  // ── Deletion errors ───────────────────────────────────────────────────────
+  deletionChildNotFound,
+  deletionCannotRestore,
+
+  // ── Starting a screening ──────────────────────────────────────────────────
+  startStarting,
+  startTitle,
+  startIntro,
+  startConfirm,
+  startOpenTitle,
+  startDiscardNote,
+  startResume,
+  startDiscardAndNew,
+  startPoint1,
+  startPoint2,
+  startPoint3,
+  startOpenMessageOn,
+  startOpenMessage,
+
+  // ── Consent withdrawn ─────────────────────────────────────────────────────
+  consentGateTitle,
+  consentGateMessage,
+  consentGateClose,
+  consentGateReview,
+  consentGateNotice,
+  consentGateBlocked,
+
+  // ── Slow connection ───────────────────────────────────────────────────────
+  loadingSlow,
+  loadingSlowSave,
+
+  // ── Screening progress errors ─────────────────────────────────────────────
+  progressAlreadyDone,
+  progressSessionFinished,
+  progressSessionDiscarded,
+  progressNothingToReport,
+
+  // ── Child profile form ────────────────────────────────────────────────────
+  childFormAgeNeeded,
+  childFormEditTitle,
+  childFormLoading,
+  childFormNameTitle,
+  childFormNameLabel,
+  childFormNameHint,
+  childFormNameRequired,
+  childFormAge,
+  childFormAgeHint,
+  childFormYears,
+  childFormGender,
+  childFormBoy,
+  childFormGirl,
+  childFormPreferNot,
+  childFormLanguage,
+  childFormSchoolYear,
+  childFormSchoolHint,
+  childFormSave,
 }
+
+/// The locked display name of a reliability flag.
+AppText reliabilityText(ReliabilityFlag flag) => switch (flag) {
+      ReliabilityFlag.valid => AppText.reliabilityValid,
+      ReliabilityFlag.caution => AppText.reliabilityCaution,
+      ReliabilityFlag.invalid => AppText.reliabilityInvalid,
+    };
+
+/// The locked word for an indicator level (lower case: "low").
+AppText levelText(IndicatorLevel level) => switch (level) {
+      IndicatorLevel.low => AppText.levelLow,
+      IndicatorLevel.moderate => AppText.levelModerate,
+      IndicatorLevel.high => AppText.levelHigh,
+      IndicatorLevel.inconclusive => AppText.levelInconclusive,
+    };
+
+/// [text] with a capital first letter ("low" becomes "Low"). Chinese has no
+/// capitals, so Chinese text is unchanged.
+String capitalised(String text) =>
+    text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
+
+/// A date written for [language]: 18 Dec 2026, 18 Dis 2026, 2026年12月18日.
+String formatDate(LanguageCode language, DateTime date) => switch (language) {
+      LanguageCode.en => DateFormat('d MMM yyyy').format(date),
+      LanguageCode.ms =>
+        '${date.day} ${_malayMonths[date.month - 1]} ${date.year}',
+      LanguageCode.zh => '${date.year}年${date.month}月${date.day}日',
+    };
+
+// DRAFT: Malay month abbreviations, to be reviewed with the other Malay text.
+const _malayMonths = [
+  'Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', //
+  'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis',
+];
 
 /// Each language's name in its own language (not translated, so an adult
 /// can always find their own language).

@@ -9,6 +9,7 @@ import 'package:meekz/widgets/start_screening.dart';
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
 import 'test_support.dart';
+import 'package:meekz/services/app_strings.dart';
 
 String _menu(String sessionId) => '/children/c1/sessions/$sessionId/assessment';
 String _game(String sessionId, String domain) =>
@@ -46,15 +47,15 @@ void main() {
     testWidgets('the choice names the child, the date and the progress',
         (tester) async {
       await openChoice(tester);
-      expect(find.text(StartScreeningText.openTitle), findsOneWidget);
+      expect(find.text(en(AppText.startOpenTitle)), findsOneWidget);
       expect(
-          find.text(StartScreeningText.openMessage('Adam', '18 Dec 2026', 1)),
+          find.text(openScreeningMessage(LanguageCode.en, 'Adam', '18 Dec 2026', 1)),
           findsOneWidget);
     });
 
     testWidgets('Resume opens the same screening', (tester) async {
       final app = await openChoice(tester);
-      await tester.tap(find.text(StartScreeningText.resume));
+      await tester.tap(find.text(en(AppText.startResume)));
       await settle(tester);
       expect(app.path, _menu('open1'));
       expect(fs.count('screeningSessions'), 1);
@@ -64,10 +65,10 @@ void main() {
         'Discard and start new closes the old one only after the '
         'adult confirms the new screening', (tester) async {
       final app = await openChoice(tester);
-      await tester.tap(find.text(StartScreeningText.discardAndNew));
+      await tester.tap(find.text(en(AppText.startDiscardAndNew)));
       await settle(tester);
-      expect(find.text(StartScreeningText.title), findsOneWidget);
-      await tester.tap(find.text(StartScreeningText.confirm));
+      expect(find.text(en(AppText.startTitle)), findsOneWidget);
+      await tester.tap(find.text(en(AppText.startConfirm)));
       await settle(tester);
       expect(status('open1'), 'invalid');
       expect(fs.count('screeningSessions'), 2);
@@ -78,9 +79,9 @@ void main() {
     testWidgets('cancelling the new screening keeps the old one open',
         (tester) async {
       await openChoice(tester);
-      await tester.tap(find.text(StartScreeningText.discardAndNew));
+      await tester.tap(find.text(en(AppText.startDiscardAndNew)));
       await settle(tester);
-      await tester.tap(find.text(StartScreeningText.cancel));
+      await tester.tap(find.text(en(AppText.cancel)));
       await settle(tester);
       expect(status('open1'), 'in_progress');
       expect(fs.count('screeningSessions'), 1);

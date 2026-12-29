@@ -16,7 +16,6 @@ import '../../services/meekz_exception.dart';
 import '../../services/prompt_audio.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
-import '../../widgets/start_screening.dart';
 import 'go_no_go_game.dart';
 import 'tap_game_session.dart';
 import '../../services/app_strings.dart';
@@ -88,7 +87,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       // Withdrawn consent blocks playing (no new data is recorded).
       final profile = await ref.read(userServiceProvider).getUserProfile(uid);
       if (!profile.consentAccepted) {
-        throw const MeekzException(ConsentGateText.blocked);
+        throw const MeekzException.text(AppText.consentGateBlocked);
       }
       // Refuses an activity that is already done, or a screening that is
       // finished or discarded.
