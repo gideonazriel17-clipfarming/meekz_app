@@ -2,20 +2,29 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 
+import '../models/app_enums.dart';
+import 'app_strings.dart';
 import 'meekz_exception.dart';
 
-/// Turns any error into a short, calm message for the adult.
+/// Turns any error into a short, calm message for the adult, in [language]
+/// (the interface language; English if not given).
 ///
 /// AGENTS.md: users never see raw errors, stack traces or technical codes.
 /// A [MeekzException] already carries a message written for the adult;
 /// connection problems get one shared message; anything unexpected gets a
 /// general message (the details stay out of the screen).
-String friendlyErrorMessage(Object error) {
+String friendlyErrorMessage(Object error,
+    [LanguageCode language = LanguageCode.en]) {
   if (error is MeekzException) {
-    return error.message;
+    return error.messageIn(language);
   }
+  return appText(language, friendlyErrorKey(error));
+}
+
+/// The text key for an error that is not a [MeekzException].
+AppText friendlyErrorKey(Object error) {
   if (error is TimeoutException) {
-    return ErrorText.offline;
+    return AppText.errorOffline;
   }
   // FirebaseAuthException is a FirebaseException too.
   if (error is FirebaseException) {
@@ -23,47 +32,25 @@ String friendlyErrorMessage(Object error) {
       case 'unavailable':
       case 'deadline-exceeded':
       case 'network-request-failed':
-        return ErrorText.offline;
+        return AppText.errorOffline;
       case 'permission-denied':
       case 'unauthenticated':
-        return ErrorText.noAccess;
+        return AppText.errorNoAccess;
       case 'not-found':
-        return ErrorText.notFound;
+        return AppText.errorNotFound;
       // Sign-in problems (account screen, forgot password).
       case 'wrong-password':
       case 'invalid-credential':
-        return ErrorText.wrongPassword;
+        return AppText.errorWrongPassword;
       case 'too-many-requests':
-        return ErrorText.tooManyAttempts;
+        return AppText.errorTooManyAttempts;
       case 'requires-recent-login':
       case 'user-mismatch':
       case 'user-token-expired':
-        return ErrorText.signInAgain;
+        return AppText.errorSignInAgain;
       case 'invalid-email':
-        return ErrorText.invalidEmail;
+        return AppText.errorInvalidEmail;
     }
   }
-  return ErrorText.general;
-}
-
-/// Error messages (gathered here for localisation later).
-abstract final class ErrorText {
-  static const offline =
-      'There seems to be no internet connection. Please check the '
-      'connection and try again.';
-  static const noAccess =
-      'This could not be opened with your account. Please sign in again.';
-  static const notFound = 'This item could not be found. It may have been '
-      'deleted.';
-  static const general = 'Something went wrong. Please try again.';
-  static const pageNotFound = 'This page could not be found.';
-  static const wrongPassword = 'That password is not correct. Please try '
-      'again.';
-  static const tooManyAttempts = 'There have been too many attempts. Please '
-      'wait a few minutes and try again.';
-  static const signInAgain = 'For your safety, please sign out, sign in '
-      'again, and then try once more.';
-  static const invalidEmail = 'Please enter a valid email address.';
-  static const backHome = 'Back to home';
-  static const tryAgain = 'Try again';
+  return AppText.errorGeneral;
 }

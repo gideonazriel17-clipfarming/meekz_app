@@ -15,6 +15,8 @@ import '../../widgets/child_deletion.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
 import '../../widgets/start_screening.dart';
+import '../../services/app_strings.dart';
+import '../../widgets/app_language_scope.dart';
 
 /// One child: details, "Screen again", and every screening with its
 /// result. Finished screenings open their past report; an unfinished one
@@ -47,7 +49,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
     });
     try {
       final uid = ref.read(currentUidProvider);
-      if (uid == null) throw const MeekzException(ErrorText.noAccess);
+      if (uid == null) throw const MeekzException.text(AppText.errorNoAccess);
       final child = await ref
           .read(childProfileServiceProvider)
           .getChildProfile(userId: uid, childId: widget.childId);
@@ -111,7 +113,7 @@ class _ChildDetailScreenState extends ConsumerState<ChildDetailScreen> {
     if (_error != null || child == null) {
       return Scaffold(
         appBar: AppBar(leading: back),
-        body: ErrorBody(message: _error ?? ErrorText.general, onRetry: _load),
+        body: ErrorBody(message: _error ?? context.tr(AppText.errorGeneral), onRetry: _load),
       );
     }
 

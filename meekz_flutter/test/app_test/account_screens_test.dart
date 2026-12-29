@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meekz/models/app_enums.dart';
-import 'package:meekz/screens/auth/account_screen.dart';
-import 'package:meekz/screens/auth/auth_screen.dart';
 import 'package:meekz/screens/auth/privacy_screen.dart';
 import 'package:meekz/services/app_router.dart';
 import 'package:meekz/widgets/start_screening.dart';
@@ -10,6 +8,7 @@ import 'package:meekz/widgets/start_screening.dart';
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
 import 'test_support.dart';
+import 'package:meekz/services/app_strings.dart';
 
 int ownedBy(FakeFirestore fs, String uid) => [
       'children',
@@ -54,7 +53,7 @@ void main() {
 
   testWidgets('the home screen has an Account button', (tester) async {
     final app = await pumpMeekz(tester, fs, location: MeekzRoutes.dashboard);
-    await tester.tap(find.byTooltip(AccountText.title));
+    await tester.tap(find.byTooltip(en(AppText.accountTitle)));
     await settle(tester);
     expect(app.path, MeekzRoutes.account);
     expect(find.text('$testUid@example.test'), findsOneWidget);
@@ -63,19 +62,19 @@ void main() {
   testWidgets('name and role can be changed', (tester) async {
     await pumpMeekz(tester, fs, location: MeekzRoutes.account);
     await tester.enterText(
-        find.widgetWithText(TextFormField, AccountText.name), 'Aina Lim');
+        find.widgetWithText(TextFormField, en(AppText.yourName)), 'Aina Lim');
     await tapText(tester, 'Teacher');
-    await tapText(tester, AccountText.save);
+    await tapText(tester, en(AppText.save));
     expect(fs.read('users', testUid)!['name'], 'Aina Lim');
     expect(fs.read('users', testUid)!['role'], 'teacher');
-    expect(find.text(AccountText.saved), findsOneWidget);
+    expect(find.text(en(AppText.accountSaved)), findsOneWidget);
   });
 
   testWidgets('a password reset email can be sent', (tester) async {
     final app = await pumpMeekz(tester, fs, location: MeekzRoutes.account);
-    await tapText(tester, AccountText.sendReset);
+    await tapText(tester, en(AppText.accountSendReset));
     expect(app.auth.resetEmails, ['$testUid@example.test']);
-    expect(find.text(AccountText.resetSent('$testUid@example.test')),
+    expect(find.text(en(AppText.accountResetSent, {'email': '$testUid@example.test'})),
         findsOneWidget);
   });
 
@@ -83,12 +82,12 @@ void main() {
     testWidgets('withdrawing keeps results but blocks new screenings',
         (tester) async {
       final app = await pumpMeekz(tester, fs, location: MeekzRoutes.account);
-      await tapText(tester, AccountText.withdraw);
-      expect(find.text(AccountText.withdrawMessage), findsOneWidget);
-      await tapText(tester, AccountText.withdrawOnly);
+      await tapText(tester, en(AppText.accountWithdraw));
+      expect(find.text(en(AppText.accountWithdrawMessage)), findsOneWidget);
+      await tapText(tester, en(AppText.accountWithdrawOnly));
       expect(fs.read('users', testUid)!['consentAccepted'], isFalse);
       expect(ownedBy(fs, testUid), greaterThan(0));
-      expect(find.text(AccountText.consentWithdrawn), findsOneWidget);
+      expect(find.text(en(AppText.accountConsentWithdrawn)), findsOneWidget);
 
       app.router.go(MeekzRoutes.dashboard);
       await settle(tester);
@@ -118,10 +117,10 @@ void main() {
     testWidgets('withdrawing can also delete all data, after a second check',
         (tester) async {
       await pumpMeekz(tester, fs, location: MeekzRoutes.account);
-      await tapText(tester, AccountText.withdraw);
-      await tapText(tester, AccountText.withdrawAndDelete);
-      expect(find.text(AccountText.deleteAllMessage), findsOneWidget);
-      await tapText(tester, AccountText.deleteAllConfirm);
+      await tapText(tester, en(AppText.accountWithdraw));
+      await tapText(tester, en(AppText.accountWithdrawAndDelete));
+      expect(find.text(en(AppText.accountDeleteAllMessage)), findsOneWidget);
+      await tapText(tester, en(AppText.accountDeleteAllConfirm));
       expect(fs.read('users', testUid)!['consentAccepted'], isFalse);
       expect(ownedBy(fs, testUid), 0);
       expect(ownedBy(fs, otherUid), greaterThan(0));
@@ -131,31 +130,31 @@ void main() {
         (tester) async {
       seedAdult(fs, consent: false);
       await pumpMeekz(tester, fs, location: MeekzRoutes.account);
-      expect(find.text(AccountText.consentWithdrawn), findsOneWidget);
-      await tapText(tester, AccountText.giveConsent);
+      expect(find.text(en(AppText.accountConsentWithdrawn)), findsOneWidget);
+      await tapText(tester, en(AppText.accountGiveConsent));
       // Confirming before ticking the statement does nothing.
-      await tapText(tester, AccountText.giveConsentConfirm);
+      await tapText(tester, en(AppText.accountGiveConsentConfirm));
       expect(fs.read('users', testUid)!['consentAccepted'], isFalse,
           reason: 'never recorded without ticking the statement');
-      await tapText(tester, AccountText.agreeBox);
-      await tapText(tester, AccountText.giveConsentConfirm);
+      await tapText(tester, en(AppText.accountAgreeBox));
+      await tapText(tester, en(AppText.accountGiveConsentConfirm));
       expect(fs.read('users', testUid)!['consentAccepted'], isTrue);
     });
   });
 
   group('delete account', () {
     Future<void> openDelete(WidgetTester tester) async {
-      await tapText(tester, AccountText.deleteAccount);
-      expect(find.text(AccountText.deleteAccountMessage), findsOneWidget);
+      await tapText(tester, en(AppText.accountDeleteAccount));
+      expect(find.text(en(AppText.accountDeleteAccountMessage)), findsOneWidget);
     }
 
     testWidgets('a wrong password deletes nothing and says so', (tester) async {
       final app = await pumpMeekz(tester, fs, location: MeekzRoutes.account);
       await openDelete(tester);
       await tester.enterText(
-          find.widgetWithText(TextField, AccountText.password), 'wrong');
-      await tapText(tester, AccountText.deleteAccountConfirm);
-      expect(find.text(AccountText.wrongPassword), findsOneWidget);
+          find.widgetWithText(TextField, en(AppText.password)), 'wrong');
+      await tapText(tester, en(AppText.accountDeleteAccountConfirm));
+      expect(find.text(en(AppText.errorWrongPassword)), findsOneWidget);
       expect(fs.read('users', testUid), isNotNull);
       expect(ownedBy(fs, testUid), greaterThan(0));
       expect(app.auth.signInDeleted, isFalse);
@@ -166,22 +165,22 @@ void main() {
       final app = await pumpMeekz(tester, fs, location: MeekzRoutes.account);
       await openDelete(tester);
       await tester.enterText(
-          find.widgetWithText(TextField, AccountText.password),
+          find.widgetWithText(TextField, en(AppText.password)),
           FakeAuthService.testPassword);
-      await tapText(tester, AccountText.deleteAccountConfirm);
+      await tapText(tester, en(AppText.accountDeleteAccountConfirm));
       expect(ownedBy(fs, testUid), 0);
       expect(fs.read('users', testUid), isNull);
       expect(app.auth.signInDeleted, isTrue);
       expect(ownedBy(fs, otherUid), greaterThan(0));
       // Signed out: the app is back at its start (welcome or sign-in).
       expect(app.path, isIn([MeekzRoutes.onboarding, MeekzRoutes.auth]));
-      expect(find.text(AccountText.accountDeleted), findsOneWidget);
+      expect(find.text(en(AppText.accountAccountDeleted)), findsOneWidget);
     });
   });
 
   testWidgets('sign out is on the Account screen', (tester) async {
     final app = await pumpMeekz(tester, fs, location: MeekzRoutes.account);
-    await tapText(tester, AccountText.signOut);
+    await tapText(tester, en(AppText.signOut));
     expect(app.auth.signOuts, 1);
     // Signed out: the app is back at its start (welcome or sign-in).
     expect(app.path, isIn([MeekzRoutes.onboarding, MeekzRoutes.auth]));
@@ -190,18 +189,18 @@ void main() {
   group('privacy and about', () {
     testWidgets('opens from the Account screen', (tester) async {
       final app = await pumpMeekz(tester, fs, location: MeekzRoutes.account);
-      await tapText(tester, AccountText.privacy);
+      await tapText(tester, en(AppText.privacyTitle));
       expect(app.path, MeekzRoutes.privacy);
-      expect(find.text(PrivacyText.title), findsOneWidget);
+      expect(find.text(en(AppText.privacyTitle)), findsOneWidget);
     });
 
     testWidgets('can be read before signing in, from the sign-in screen',
         (tester) async {
       final app =
           await pumpMeekz(tester, fs, uid: null, location: MeekzRoutes.auth);
-      await tapText(tester, PrivacyText.link);
+      await tapText(tester, en(AppText.privacyTitle));
       expect(app.path, MeekzRoutes.privacy);
-      for (final heading in PrivacyText.sections.keys) {
+      for (final heading in privacySections.map((s) => en(s.$1))) {
         await tester.scrollUntilVisible(find.text(heading), 200,
             scrollable: find.byType(Scrollable).first);
         expect(find.text(heading), findsOneWidget, reason: heading);
@@ -210,7 +209,7 @@ void main() {
   });
 
   test('privacy text: who can see the data (approved wording, 22 Dec 2026)', () {
-    final stored = PrivacyText.sections['Where it is stored']!;
+    final stored = en(AppText.privacyWhereBody);
     expect(stored, contains('In the app, only you can see or change it.'));
     expect(stored,
         contains('The project developer can access the database to maintain it.'));
@@ -219,7 +218,7 @@ void main() {
 
   test('privacy text: the written explanation (approved wording, 22 Dec 2026)', () {
     expect(
-        PrivacyText.sections['The written explanation'],
+        en(AppText.privacyExplanationBody),
         'To write a plain-language explanation for each area, Meekz sends '
         'only the indicator levels, the reliability level, counts from the '
         'activities (for example how many answers were correct, skipped or '
@@ -239,19 +238,19 @@ void main() {
       await tester.enterText(
           find.widgetWithText(TextFormField, 'Email address').first,
           'adult@example.test');
-      await tapText(tester, ForgotPasswordText.link);
-      await tapText(tester, ForgotPasswordText.send);
+      await tapText(tester, en(AppText.forgotLink));
+      await tapText(tester, en(AppText.forgotSend));
       expect(app.auth.resetEmails, ['adult@example.test']);
-      expect(find.text(ForgotPasswordText.sent('adult@example.test')),
+      expect(find.text(en(AppText.forgotSent, {'email': 'adult@example.test'})),
           findsOneWidget);
     });
 
     testWidgets('asks for a valid email first', (tester) async {
       final app =
           await pumpMeekz(tester, fs, uid: null, location: MeekzRoutes.auth);
-      await tapText(tester, ForgotPasswordText.link);
-      await tapText(tester, ForgotPasswordText.send);
-      expect(find.text(ForgotPasswordText.emailNeeded), findsOneWidget);
+      await tapText(tester, en(AppText.forgotLink));
+      await tapText(tester, en(AppText.forgotSend));
+      expect(find.text(en(AppText.errorInvalidEmail)), findsOneWidget);
       expect(app.auth.resetEmails, isEmpty);
     });
   });

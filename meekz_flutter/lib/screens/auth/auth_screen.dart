@@ -10,7 +10,8 @@ import '../../services/app_router.dart';
 import '../../services/friendly_error.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
-import 'privacy_screen.dart';
+import '../../services/app_strings.dart';
+import '../../widgets/app_language_scope.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
@@ -57,10 +58,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                   IconButton(
                     icon: const Icon(Icons.arrow_back_rounded, color: MeekzColors.muted),
                     onPressed: () => context.go(MeekzRoutes.onboarding),
-                    tooltip: 'Back to Welcome',
+                    tooltip: context.tr(AppText.authBackToWelcome),
                   ),
                   Text(
-                    'Back',
+                    context.tr(AppText.back),
                     style: GoogleFonts.quicksand(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -110,7 +111,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                         ),
                       ),
                       Text(
-                        'Learning indicator screening · Ages 6–8',
+                        context.tr(AppText.authTagline),
                         style: GoogleFonts.quicksand(
                             fontSize: 12, color: MeekzColors.muted),
                       ),
@@ -147,9 +148,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                   unselectedLabelColor: MeekzColors.muted,
                   labelStyle: GoogleFonts.quicksand(
                       fontWeight: FontWeight.w700, fontSize: 15),
-                  tabs: const [
-                    Tab(text: 'Sign In'),
-                    Tab(text: 'Sign Up'),
+                  tabs: [
+                    Tab(text: context.tr(AppText.authSignIn)),
+                    Tab(text: context.tr(AppText.authSignUp)),
                   ],
                 ),
               ),
@@ -167,7 +168,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                 child: TextButton.icon(
                   onPressed: () => context.push(MeekzRoutes.privacy),
                   icon: const Icon(Icons.privacy_tip_outlined, size: 18),
-                  label: const Text(PrivacyText.link),
+                  label: Text(context.tr(AppText.privacyTitle)),
                 ),
               ),
               const SizedBox(height: 24),
@@ -216,10 +217,9 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
           );
       if (mounted) context.go(MeekzRoutes.dashboard);
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = _authMessage(e.code, e.message));
+      setState(() => _error = _authMessage(context.language, e.code, e.message));
     } catch (_) {
-      setState(
-          () => _error = 'An unexpected error occurred. Please try again.');
+      setState(() => _error = context.tr(AppText.authUnexpected));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -234,15 +234,15 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
         children: [
           MeekzTextField(
             controller: _emailCtrl,
-            label: 'Email address',
+            label: context.tr(AppText.emailAddress),
             keyboardType: TextInputType.emailAddress,
             validator: (v) =>
-                v == null || !v.contains('@') ? 'Enter a valid email' : null,
+                v == null || !v.contains('@') ? context.tr(AppText.authEmailInvalid) : null,
           ),
           const SizedBox(height: 14),
           MeekzTextField(
             controller: _passCtrl,
-            label: 'Password',
+            label: context.tr(AppText.password),
             obscureText: _obscure,
             suffixIcon: IconButton(
               icon: Icon(
@@ -254,7 +254,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
               onPressed: () => setState(() => _obscure = !_obscure),
             ),
             validator: (v) =>
-                v == null || v.length < 6 ? 'Minimum 6 characters' : null,
+                v == null || v.length < 6 ? context.tr(AppText.authPasswordShort) : null,
           ),
           Align(
             alignment: Alignment.centerRight,
@@ -263,7 +263,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                 context: context,
                 builder: (_) => _ForgotPasswordDialog(email: _emailCtrl.text),
               ),
-              child: const Text(ForgotPasswordText.link),
+              child: Text(context.tr(AppText.forgotLink)),
             ),
           ),
           const SizedBox(height: 8),
@@ -272,7 +272,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
             const SizedBox(height: 14),
           ],
           MeekzButton(
-            label: 'Sign In',
+            label: context.tr(AppText.authSignIn),
             onPressed: _submit,
             isLoading: _loading,
             icon: Icons.login_rounded,
@@ -308,7 +308,7 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
   Future<void> _send() async {
     final email = _email.text.trim();
     if (!email.contains('@')) {
-      setState(() => _message = ForgotPasswordText.emailNeeded);
+      setState(() => _message = context.tr(AppText.errorInvalidEmail));
       return;
     }
     setState(() {
@@ -320,11 +320,11 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
       if (mounted) {
         setState(() {
           _sent = true;
-          _message = ForgotPasswordText.sent(email);
+          _message = context.tr(AppText.forgotSent, {'email': email});
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _message = friendlyErrorMessage(e));
+      if (mounted) setState(() => _message = friendlyErrorMessage(e, context.language));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -333,19 +333,19 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text(ForgotPasswordText.title),
+      title: Text(context.tr(AppText.forgotTitle)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(ForgotPasswordText.hint),
+          Text(context.tr(AppText.forgotHint)),
           const SizedBox(height: 12),
           TextField(
             controller: _email,
             enabled: !_sent,
             keyboardType: TextInputType.emailAddress,
             decoration:
-                const InputDecoration(labelText: ForgotPasswordText.email),
+                InputDecoration(labelText: context.tr(AppText.emailAddress)),
           ),
           if (_message != null) ...[
             const SizedBox(height: 10),
@@ -358,34 +358,16 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child:
-              Text(_sent ? ForgotPasswordText.done : ForgotPasswordText.cancel),
+          child: Text(context.tr(_sent ? AppText.done : AppText.cancel)),
         ),
         if (!_sent)
           TextButton(
             onPressed: _sending ? null : _send,
-            child: const Text(ForgotPasswordText.send),
+            child: Text(context.tr(AppText.forgotSend)),
           ),
       ],
     );
   }
-}
-
-/// Text for "Forgot password?" (gathered here for localisation later).
-abstract final class ForgotPasswordText {
-  static const link = 'Forgot password?';
-  static const title = 'Reset your password';
-  static const hint = 'Enter the email address you signed up with. We will '
-      'email you a link to choose a new password.';
-  static const email = 'Email address';
-  static const emailNeeded = 'Please enter a valid email address.';
-  static const send = 'Send link';
-  static const cancel = 'Cancel';
-  static const done = 'Done';
-  // Firebase does not reveal whether an account exists, so neither do we.
-  static String sent(String email) => 'If an account exists for $email, a '
-      'link to reset the password has been sent. Please check the inbox '
-      'and the spam folder.';
 }
 
 // ─── Sign Up Form ─────────────────────────────────────────────────────────────
@@ -418,8 +400,7 @@ class _SignUpFormState extends ConsumerState<_SignUpForm> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (!_consent) {
-      setState(
-          () => _error = 'You must accept the consent statement to continue.');
+      setState(() => _error = context.tr(AppText.authConsentRequired));
       return;
     }
     setState(() {
@@ -437,10 +418,9 @@ class _SignUpFormState extends ConsumerState<_SignUpForm> {
           );
       if (mounted) context.go(MeekzRoutes.dashboard);
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = _authMessage(e.code, e.message));
+      setState(() => _error = _authMessage(context.language, e.code, e.message));
     } catch (_) {
-      setState(
-          () => _error = 'An unexpected error occurred. Please try again.');
+      setState(() => _error = context.tr(AppText.authUnexpected));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -455,23 +435,25 @@ class _SignUpFormState extends ConsumerState<_SignUpForm> {
         children: [
           MeekzTextField(
             controller: _nameCtrl,
-            label: 'Full name',
+            label: context.tr(AppText.authFullName),
             textCapitalization: TextCapitalization.words,
             validator: (v) =>
-                v == null || v.trim().isEmpty ? 'Name is required' : null,
+                v == null || v.trim().isEmpty
+                ? context.tr(AppText.authNameRequired)
+                : null,
           ),
           const SizedBox(height: 14),
           MeekzTextField(
             controller: _emailCtrl,
-            label: 'Email address',
+            label: context.tr(AppText.emailAddress),
             keyboardType: TextInputType.emailAddress,
             validator: (v) =>
-                v == null || !v.contains('@') ? 'Enter a valid email' : null,
+                v == null || !v.contains('@') ? context.tr(AppText.authEmailInvalid) : null,
           ),
           const SizedBox(height: 14),
           MeekzTextField(
             controller: _passCtrl,
-            label: 'Password',
+            label: context.tr(AppText.password),
             obscureText: _obscure,
             suffixIcon: IconButton(
               icon: Icon(
@@ -483,13 +465,13 @@ class _SignUpFormState extends ConsumerState<_SignUpForm> {
               onPressed: () => setState(() => _obscure = !_obscure),
             ),
             validator: (v) =>
-                v == null || v.length < 6 ? 'Minimum 6 characters' : null,
+                v == null || v.length < 6 ? context.tr(AppText.authPasswordShort) : null,
           ),
           const SizedBox(height: 16),
 
           // ── Role selector ────────────────────────────────────────────
           Text(
-            'I am a',
+            context.tr(AppText.iAmA),
             style: GoogleFonts.quicksand(
                 fontSize: 13,
                 color: MeekzColors.muted,
@@ -500,23 +482,23 @@ class _SignUpFormState extends ConsumerState<_SignUpForm> {
             spacing: 8,
             children: [
               _RoleChip(
-                label: 'Parent',
+                label: context.tr(AppText.roleParent),
                 selected: _role == AdultRole.parent,
                 onTap: () => setState(() => _role = AdultRole.parent),
               ),
               _RoleChip(
-                label: 'Teacher',
+                label: context.tr(AppText.roleTeacher),
                 selected: _role == AdultRole.teacher,
                 onTap: () => setState(() => _role = AdultRole.teacher),
               ),
               _RoleChip(
-                label: 'Counsellor',
+                label: context.tr(AppText.roleCounsellor),
                 selected: _role == AdultRole.schoolCounselor,
                 onTap: () =>
                     setState(() => _role = AdultRole.schoolCounselor),
               ),
               _RoleChip(
-                label: 'Support',
+                label: context.tr(AppText.roleSupport),
                 selected: _role == AdultRole.supportPersonnel,
                 onTap: () =>
                     setState(() => _role = AdultRole.supportPersonnel),
@@ -536,7 +518,7 @@ class _SignUpFormState extends ConsumerState<_SignUpForm> {
             const SizedBox(height: 14),
           ],
           MeekzButton(
-            label: 'Create Account',
+            label: context.tr(AppText.authCreateAccount),
             onPressed: _submit,
             isLoading: _loading,
             icon: Icons.person_add_rounded,
@@ -623,7 +605,7 @@ class _ConsentCheckbox extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'I understand that Meekz provides preliminary screening indicators only, and I consent to data being stored securely for this purpose.',
+                context.tr(AppText.consentStatement),
                 style: GoogleFonts.quicksand(
                   fontSize: 12,
                   color: MeekzColors.muted,
@@ -672,22 +654,23 @@ class _ErrorCard extends StatelessWidget {
 }
 
 // ─── Auth error message helper (unchanged logic) ─────────────────────────────
-String _authMessage(String code, [String? message]) {
+String _authMessage(LanguageCode language, String code, [String? message]) {
   final normalizedMessage = message?.toLowerCase() ?? '';
   if (normalizedMessage.contains('configuration_not_found')) {
-    return 'Firebase Authentication is not configured for this project. Enable Email/Password sign-in in Firebase Console.';
+    return appText(language, AppText.authErrNotConfigured);
   }
 
-  return switch (code) {
-    'user-not-found' => 'No account found with this email.',
-    'wrong-password' => 'Incorrect password. Please try again.',
-    'invalid-credential' => 'Incorrect email or password.',
-    'email-already-in-use' => 'An account with this email already exists.',
-    'weak-password' => 'Password is too weak. Use at least 6 characters.',
-    'network-request-failed' =>
-      'No internet connection. Please check your network.',
-    'internal-error' =>
-      'Firebase Authentication is not configured for this project. Enable Email/Password sign-in in Firebase Console.',
-    _ => 'Authentication failed. Please try again.',
-  };
+  return appText(
+    language,
+    switch (code) {
+      'user-not-found' => AppText.authErrUserNotFound,
+      'wrong-password' => AppText.authErrWrongPassword,
+      'invalid-credential' => AppText.authErrInvalidCredential,
+      'email-already-in-use' => AppText.authErrEmailInUse,
+      'weak-password' => AppText.authErrWeakPassword,
+      'network-request-failed' => AppText.authErrNetwork,
+      'internal-error' => AppText.authErrNotConfigured,
+      _ => AppText.authErrFailed,
+    },
+  );
 }

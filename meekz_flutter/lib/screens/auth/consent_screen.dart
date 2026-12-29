@@ -9,6 +9,8 @@ import '../../services/friendly_error.dart';
 import '../../services/user_service.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
+import '../../services/app_strings.dart';
+import '../../widgets/app_language_scope.dart';
 
 /// Shown when a signed-in adult has no profile yet (for example, sign-up
 /// was interrupted). Consent is recorded only when the adult ticks the
@@ -69,7 +71,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
       if (mounted) {
         setState(() {
           _checking = false;
-          _loadError = friendlyErrorMessage(e);
+          _loadError = friendlyErrorMessage(e, context.language);
         });
       }
     }
@@ -87,7 +89,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
       return;
     }
     if (!_ticked) {
-      setState(() => _formError = ConsentText.mustTick);
+      setState(() => _formError = context.tr(AppText.consentMustTick));
       return;
     }
     final user = ref.read(authStateProvider).valueOrNull;
@@ -111,7 +113,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _formError = friendlyErrorMessage(e);
+          _formError = friendlyErrorMessage(e, context.language);
         });
       }
     }
@@ -136,7 +138,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
     return Scaffold(
       backgroundColor: MeekzColors.background,
       appBar: AppBar(
-        title: const Text(ConsentText.title),
+        title: Text(context.tr(AppText.consentTitle)),
         automaticallyImplyLeading: false,
       ),
       body: SafeArea(
@@ -145,25 +147,26 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Text(ConsentText.intro, style: textTheme.bodyLarge),
+              Text(context.tr(AppText.consentIntro), style: textTheme.bodyLarge),
               const SizedBox(height: 20),
               TextFormField(
                 controller: _nameCtrl,
-                decoration: const InputDecoration(labelText: ConsentText.name),
+                decoration:
+                    InputDecoration(labelText: context.tr(AppText.yourName)),
                 validator: (v) => (v == null || v.trim().isEmpty)
-                    ? ConsentText.nameNeeded
+                    ? context.tr(AppText.nameNeeded)
                     : null,
               ),
               const SizedBox(height: 20),
-              Text(ConsentText.role, style: textTheme.titleSmall),
+              Text(context.tr(AppText.iAmA), style: textTheme.titleSmall),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final role in ConsentText.roles.keys)
+                  for (final role in selectableAdultRoles)
                     ChoiceChip(
-                      label: Text(ConsentText.roles[role]!),
+                      label: Text(context.tr(roleChipText(role))),
                       selected: _role == role,
                       onSelected: (_) => setState(() => _role = role),
                     ),
@@ -184,7 +187,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.only(top: 12),
-                        child: Text(ConsentText.statement,
+                        child: Text(context.tr(AppText.consentStatement),
                             style: textTheme.bodyMedium),
                       ),
                     ),
@@ -199,7 +202,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
               ],
               const SizedBox(height: 24),
               MeekzButton(
-                label: ConsentText.save,
+                label: context.tr(AppText.consentSave),
                 onPressed: _saving ? null : _save,
                 icon: Icons.check_rounded,
               ),
@@ -208,7 +211,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
               Center(
                 child: TextButton(
                   onPressed: _saving ? null : _signOut,
-                  child: const Text(ConsentText.signOut),
+                  child: Text(context.tr(AppText.signOut)),
                 ),
               ),
             ],
@@ -217,27 +220,4 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
       ),
     );
   }
-}
-
-/// Text for the consent screen (gathered here for localisation later).
-abstract final class ConsentText {
-  static const title = 'Finish setting up';
-  static const intro = 'Before using Meekz, please add your details and '
-      'read the consent statement.';
-  static const name = 'Your name';
-  static const nameNeeded = 'Please enter your name.';
-  static const role = 'I am a';
-  static const roles = {
-    AdultRole.parent: 'Parent',
-    AdultRole.teacher: 'Teacher',
-    AdultRole.schoolCounselor: 'Counsellor',
-    AdultRole.supportPersonnel: 'Support',
-  };
-  // Same statement as on the sign-up form.
-  static const statement = 'I understand that Meekz provides preliminary '
-      'screening indicators only, and I consent to data being stored '
-      'securely for this purpose.';
-  static const mustTick = 'Please tick the consent statement to continue.';
-  static const save = 'Save and continue';
-  static const signOut = 'Sign out';
 }

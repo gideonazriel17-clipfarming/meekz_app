@@ -11,6 +11,7 @@ import '../../services/meekz_exception.dart';
 import '../../widgets/child_deletion.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
+import '../../services/app_strings.dart';
 
 class ChildProfileFormScreen extends ConsumerStatefulWidget {
   const ChildProfileFormScreen({super.key, this.childId});
@@ -84,7 +85,7 @@ class _ChildProfileFormScreenState
 
     try {
       final uid = ref.read(currentUidProvider);
-      if (uid == null) throw const MeekzException(ErrorText.noAccess);
+      if (uid == null) throw const MeekzException.text(AppText.errorNoAccess);
 
       final service = ref.read(childProfileServiceProvider);
 
@@ -132,7 +133,7 @@ class _ChildProfileFormScreenState
 
     try {
       final uid = ref.read(currentUidProvider);
-      if (uid == null) throw const MeekzException(ErrorText.noAccess);
+      if (uid == null) throw const MeekzException.text(AppText.errorNoAccess);
 
       await ref.read(childProfileServiceProvider).softDeleteChildProfile(
         userId: uid,

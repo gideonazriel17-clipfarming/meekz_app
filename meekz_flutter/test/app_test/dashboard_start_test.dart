@@ -3,12 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meekz/models/app_enums.dart';
 import 'package:meekz/services/app_providers.dart';
 import 'package:meekz/services/app_router.dart';
-import 'package:meekz/services/friendly_error.dart';
 import 'package:meekz/widgets/start_screening.dart';
 
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
 import 'test_support.dart';
+import 'package:meekz/services/app_strings.dart';
 
 void main() {
   setUpAll(useLocalFontsForGoogleFonts);
@@ -76,7 +76,7 @@ void main() {
     fs.failReads = FirebaseException(
         plugin: 'cloud_firestore', code: 'unavailable', message: 'raw detail');
     await pumpMeekz(tester, fs, location: MeekzRoutes.dashboard);
-    expect(find.text(ErrorText.offline), findsWidgets);
+    expect(find.text(en(AppText.errorOffline)), findsWidgets);
     expect(find.textContaining('raw detail'), findsNothing);
     expect(find.textContaining('Exception'), findsNothing);
   });

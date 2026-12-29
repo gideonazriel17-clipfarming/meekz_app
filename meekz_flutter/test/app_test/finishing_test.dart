@@ -5,7 +5,6 @@ import 'package:meekz/models/app_disclaimer.dart';
 import 'package:meekz/models/app_enums.dart';
 import 'package:meekz/screens/game/game_screen.dart';
 import 'package:meekz/services/app_router.dart';
-import 'package:meekz/services/friendly_error.dart';
 import 'package:meekz/widgets/meekz_theme.dart';
 import 'package:meekz/widgets/shared_widgets.dart';
 import 'package:meekz/widgets/start_screening.dart';
@@ -13,6 +12,7 @@ import 'package:meekz/widgets/start_screening.dart';
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
 import 'test_support.dart';
+import 'package:meekz/services/app_strings.dart';
 
 /// Phase 5: slow or missing connection, retries, the disclaimer.
 void main() {
@@ -72,11 +72,11 @@ void main() {
           FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
       await pumpMeekz(tester, fs,
           location: '/children/c1/sessions/s1/game/attention');
-      expect(find.text(ErrorText.offline), findsOneWidget);
+      expect(find.text(en(AppText.errorOffline)), findsOneWidget);
       fs.failReads = null;
       await tester.tap(find.text(GameText.tryAgain));
       await settle(tester);
-      expect(find.text(ErrorText.offline), findsNothing);
+      expect(find.text(en(AppText.errorOffline)), findsNothing);
       expect(find.text(GameText.tryAgain), findsNothing);
     });
 
@@ -91,7 +91,7 @@ void main() {
           FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
       await tester.tap(find.byTooltip('Recycle Bin'));
       await settle(tester, 20);
-      expect(find.text(ErrorText.offline), findsWidgets);
+      expect(find.text(en(AppText.errorOffline)), findsWidgets);
       fs.failReads = null;
       await tester.tap(find.text('Try again').last);
       await settle(tester, 20);

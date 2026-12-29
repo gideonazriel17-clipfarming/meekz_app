@@ -19,6 +19,7 @@ import '../../widgets/shared_widgets.dart';
 import '../../widgets/start_screening.dart';
 import 'go_no_go_game.dart';
 import 'tap_game_session.dart';
+import '../../services/app_strings.dart';
 
 // ─── Game Screen ─────────────────────────────────────────────────────────────
 //
@@ -82,7 +83,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
     try {
       final uid = ref.read(currentUidProvider);
       if (uid == null) {
-        throw const MeekzException(ErrorText.noAccess);
+        throw const MeekzException.text(AppText.errorNoAccess);
       }
       // Withdrawn consent blocks playing (no new data is recorded).
       final profile = await ref.read(userServiceProvider).getUserProfile(uid);
@@ -222,7 +223,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   }) async {
     final uid = ref.read(currentUidProvider);
     if (uid == null) {
-      throw const MeekzException(ErrorText.noAccess);
+      throw const MeekzException.text(AppText.errorNoAccess);
     }
 
     if (!_resultSaved) {

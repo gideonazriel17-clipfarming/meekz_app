@@ -23,6 +23,9 @@ import 'package:meekz/services/auth_service.dart';
 import 'package:meekz/widgets/meekz_theme.dart';
 
 import 'fake_firestore.dart';
+import 'package:meekz/widgets/app_language_scope.dart';
+import 'package:meekz/services/app_strings.dart';
+import 'package:meekz/models/app_enums.dart';
 
 const _weights = ['Light', 'Regular', 'Medium', 'SemiBold', 'Bold'];
 
@@ -217,6 +220,8 @@ Future<TestApp> pumpMeekz(
       builder: (context, ref, _) => MaterialApp.router(
         theme: buildMeekzTheme(),
         routerConfig: ref.watch(routerProvider),
+        builder: (context, child) => AppLanguageScope(
+            language: ref.watch(selectedLanguageProvider), child: child!),
       ),
     ),
   ));
@@ -233,3 +238,7 @@ Future<void> settle(WidgetTester tester, [int frames = 12]) async {
     await tester.pump(const Duration(milliseconds: 50));
   }
 }
+
+/// [key] in English, the language the tests run in.
+String en(AppText key, [Map<String, String> args = const {}]) =>
+    appText(LanguageCode.en, key, args);

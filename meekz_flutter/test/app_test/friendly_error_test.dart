@@ -8,6 +8,8 @@ import 'package:meekz/services/user_service.dart';
 
 import 'app_fixtures.dart';
 import 'fake_firestore.dart';
+import 'test_support.dart';
+import 'package:meekz/services/app_strings.dart';
 
 void main() {
   group('friendlyErrorMessage (AGENTS.md: never a raw error)', () {
@@ -22,7 +24,7 @@ void main() {
         FirebaseAuthException(code: 'network-request-failed'),
         TimeoutException('slow'),
       ]) {
-        expect(friendlyErrorMessage(e), ErrorText.offline, reason: '$e');
+        expect(friendlyErrorMessage(e), en(AppText.errorOffline), reason: '$e');
       }
     });
 
@@ -30,16 +32,16 @@ void main() {
       expect(
           friendlyErrorMessage(FirebaseException(
               plugin: 'cloud_firestore', code: 'permission-denied')),
-          ErrorText.noAccess);
+          en(AppText.errorNoAccess));
       expect(
           friendlyErrorMessage(
               FirebaseException(plugin: 'cloud_firestore', code: 'not-found')),
-          ErrorText.notFound);
+          en(AppText.errorNotFound));
     });
 
     test('anything else gets a calm general message, never the raw text', () {
       final message = friendlyErrorMessage(Exception('Bad state: boom 0x1f'));
-      expect(message, ErrorText.general);
+      expect(message, en(AppText.errorGeneral));
       expect(message, isNot(contains('Exception')));
       expect(message, isNot(contains('boom')));
     });

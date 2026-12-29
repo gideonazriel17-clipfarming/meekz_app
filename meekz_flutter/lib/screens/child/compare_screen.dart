@@ -13,6 +13,7 @@ import '../../services/screening_history_service.dart';
 import '../../services/template_explanation_service.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
+import '../../services/app_strings.dart';
 
 /// Compares two finished screenings of one child, indicator by indicator,
 /// in neutral words ("changed from moderate to low"). Referral guidance
@@ -49,7 +50,7 @@ class _CompareScreenState extends ConsumerState<CompareScreen> {
     });
     try {
       final uid = ref.read(currentUidProvider);
-      if (uid == null) throw const MeekzException(ErrorText.noAccess);
+      if (uid == null) throw const MeekzException.text(AppText.errorNoAccess);
       final entries = await ref
           .read(screeningHistoryServiceProvider)
           .historyForChild(userId: uid, childId: widget.childId);

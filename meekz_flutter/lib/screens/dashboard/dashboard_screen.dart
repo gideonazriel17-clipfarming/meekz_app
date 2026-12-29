@@ -14,7 +14,8 @@ import '../../services/app_router.dart';
 import '../../widgets/child_deletion.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
-import '../auth/account_screen.dart';
+import '../../services/app_strings.dart';
+import '../../widgets/app_language_scope.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -79,7 +80,7 @@ class _DashboardContent extends ConsumerWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.account_circle_outlined),
-            tooltip: AccountText.title,
+            tooltip: context.tr(AppText.accountTitle),
             onPressed: () => context.push(MeekzRoutes.account),
           ),
           IconButton(
@@ -579,7 +580,7 @@ class _RecycleBinSheetState extends ConsumerState<_RecycleBinSheet> {
                           ),
                           TextButton(
                             onPressed: _retry,
-                            child: const Text(ErrorText.tryAgain),
+                            child: Text(context.tr(AppText.tryAgain)),
                           ),
                         ],
                       ),

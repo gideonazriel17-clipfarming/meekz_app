@@ -15,6 +15,7 @@ import '../../services/app_router.dart';
 import '../../services/template_explanation_service.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
+import '../../services/app_strings.dart';
 
 class ReportScreen extends ConsumerStatefulWidget {
   const ReportScreen({
@@ -57,7 +58,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     });
     try {
       final uid = ref.read(currentUidProvider);
-      if (uid == null) throw const MeekzException(ErrorText.noAccess);
+      if (uid == null) throw const MeekzException.text(AppText.errorNoAccess);
 
       // The report is written in the screening's language (the child's
       // preferred language when it started), not the app's language.

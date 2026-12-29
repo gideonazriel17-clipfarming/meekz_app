@@ -10,7 +10,9 @@ import '../../services/app_router.dart';
 import '../../services/friendly_error.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
-import 'consent_screen.dart';
+import '../../services/app_strings.dart';
+import '../../widgets/app_language_scope.dart';
+import '../../services/language_preference.dart';
 
 /// The adult's account: details, password, consent, privacy, sign out and
 /// deleting the account with all data.
@@ -25,10 +27,10 @@ class AccountScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: MeekzColors.background,
       appBar: AppBar(
-        title: const Text(AccountText.title),
+        title: Text(context.tr(AppText.accountTitle)),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          tooltip: AccountText.back,
+          tooltip: context.tr(AppText.back),
           onPressed: () => context.canPop()
               ? context.pop()
               : context.go(MeekzRoutes.dashboard),
@@ -39,7 +41,7 @@ class AccountScreen extends ConsumerWidget {
           : profileAsync.when(
               loading: () => const LoadingBody(),
               error: (e, _) => ErrorBody(
-                message: friendlyErrorMessage(e),
+                message: friendlyErrorMessage(e, context.language),
                 onRetry: () => ref.invalidate(userProfileProvider(uid!)),
               ),
               data: (profile) => _AccountBody(profile: profile),
@@ -86,7 +88,7 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
       await action();
       return true;
     } catch (e) {
-      if (mounted) _say(friendlyErrorMessage(e), problem: true);
+      if (mounted) _say(friendlyErrorMessage(e, context.language), problem: true);
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -98,7 +100,7 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty) {
-      _say(AccountText.nameNeeded, problem: true);
+      _say(context.tr(AppText.nameNeeded), problem: true);
       return;
     }
     final saved = await _run(() => ref
@@ -106,34 +108,34 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
         .updateUserProfile(userId: uid, name: name, role: _role));
     if (saved && mounted) {
       _refresh();
-      _say(AccountText.saved);
+      _say(context.tr(AppText.accountSaved));
     }
   }
 
   Future<void> _sendReset() async {
     final sent = await _run(
         () => ref.read(authServiceProvider).sendPasswordReset(profile.email));
-    if (sent && mounted) _say(AccountText.resetSent(profile.email));
+    if (sent && mounted) _say(context.tr(AppText.accountResetSent, {'email': '${profile.email}'}));
   }
 
   Future<void> _withdraw() async {
     final choice = await showDialog<_Withdraw>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text(AccountText.withdrawTitle),
-        content: const Text(AccountText.withdrawMessage),
+        title: Text(context.tr(AppText.accountWithdrawTitle)),
+        content: Text(context.tr(AppText.accountWithdrawMessage)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(AccountText.cancel),
+            child: Text(context.tr(AppText.cancel)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, _Withdraw.only),
-            child: const Text(AccountText.withdrawOnly),
+            child: Text(context.tr(AppText.accountWithdrawOnly)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, _Withdraw.andDelete),
-            child: const Text(AccountText.withdrawAndDelete,
+            child: Text(context.tr(AppText.accountWithdrawAndDelete),
                 style: TextStyle(color: MeekzColors.danger)),
           ),
         ],
@@ -150,7 +152,7 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
     ref.invalidate(childrenProvider(uid));
     ref.invalidate(deletedChildrenProvider(uid));
     if (done && mounted) {
-      _say(deleteAll ? AccountText.allDeleted : AccountText.withdrawnSaved);
+      _say(deleteAll ? context.tr(AppText.accountAllDeleted) : context.tr(AppText.accountWithdrawnSaved));
     }
   }
 
@@ -158,16 +160,16 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text(AccountText.deleteAllTitle),
-        content: const Text(AccountText.deleteAllMessage),
+        title: Text(context.tr(AppText.accountDeleteAllTitle)),
+        content: Text(context.tr(AppText.accountDeleteAllMessage)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text(AccountText.cancel),
+            child: Text(context.tr(AppText.cancel)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text(AccountText.deleteAllConfirm,
+            child: Text(context.tr(AppText.accountDeleteAllConfirm),
                 style: TextStyle(color: MeekzColors.danger)),
           ),
         ],
@@ -186,7 +188,7 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
         () => ref.read(accountServiceProvider).giveConsent(userId: uid));
     if (done && mounted) {
       _refresh();
-      _say(AccountText.consentSaved);
+      _say(context.tr(AppText.accountConsentSaved));
     }
   }
 
@@ -196,6 +198,7 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
 
   Future<void> _deleteAccount() async {
     final messenger = ScaffoldMessenger.of(context);
+    final deletedText = context.tr(AppText.accountAccountDeleted);
     final deleted = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -203,8 +206,8 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
     );
     if (deleted == true) {
       // Firebase signs the adult out; the app returns to the start.
-      messenger.showSnackBar(const SnackBar(
-        content: Text(AccountText.accountDeleted),
+      messenger.showSnackBar(SnackBar(
+        content: Text(deletedText),
         backgroundColor: MeekzColors.primary,
       ));
     }
@@ -223,46 +226,46 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
           const SizedBox(height: 8),
         ],
         // ── Your details ─────────────────────────────────────────────
-        const SectionHeader(title: AccountText.details),
+        SectionHeader(title: context.tr(AppText.accountDetails)),
         const SizedBox(height: 8),
         MeekzTextField(
           controller: _name,
-          label: AccountText.name,
+          label: context.tr(AppText.yourName),
           textCapitalization: TextCapitalization.words,
         ),
         const SizedBox(height: 12),
-        Text(AccountText.role, style: text.labelLarge),
+        Text(context.tr(AppText.iAmA), style: text.labelLarge),
         const SizedBox(height: 6),
         Wrap(
           spacing: 8,
           runSpacing: 4,
           children: [
-            for (final role in ConsentText.roles.keys)
+            for (final role in selectableAdultRoles)
               ChoiceChip(
-                label: Text(ConsentText.roles[role]!),
+                label: Text(context.tr(roleChipText(role))),
                 selected: _role == role,
                 onSelected: (_) => setState(() => _role = role),
               ),
           ],
         ),
         const SizedBox(height: 12),
-        Text(AccountText.email, style: text.labelLarge),
+        Text(context.tr(AppText.emailAddress), style: text.labelLarge),
         Text(profile.email, style: text.bodyLarge),
         const SizedBox(height: 12),
         MeekzButton(
-          label: AccountText.save,
+          label: context.tr(AppText.save),
           onPressed: _busy ? null : _save,
           icon: Icons.save_outlined,
         ),
 
         // ── Password ─────────────────────────────────────────────────
         const SizedBox(height: 28),
-        const SectionHeader(title: AccountText.passwordTitle),
+        SectionHeader(title: context.tr(AppText.password)),
         const SizedBox(height: 4),
-        Text(AccountText.passwordHint, style: text.bodyMedium),
+        Text(context.tr(AppText.accountPasswordHint), style: text.bodyMedium),
         const SizedBox(height: 8),
         MeekzButton(
-          label: AccountText.sendReset,
+          label: context.tr(AppText.accountSendReset),
           onPressed: _busy ? null : _sendReset,
           variant: MeekzButtonVariant.secondary,
           icon: Icons.mail_outline_rounded,
@@ -270,12 +273,12 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
 
         // ── Consent ──────────────────────────────────────────────────
         const SizedBox(height: 28),
-        const SectionHeader(title: AccountText.consentTitle),
+        SectionHeader(title: context.tr(AppText.accountConsentTitle)),
         const SizedBox(height: 4),
         Text(
           profile.consentAccepted
-              ? AccountText.consentGiven
-              : AccountText.consentWithdrawn,
+              ? context.tr(AppText.accountConsentGiven)
+              : context.tr(AppText.accountConsentWithdrawn),
           style: text.titleSmall?.copyWith(
             color: profile.consentAccepted
                 ? MeekzColors.success
@@ -283,16 +286,15 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
           ),
         ),
         if (consentDate != null)
-          Text(AccountText.consentSince(
-              DateFormat('d MMM yyyy').format(consentDate))),
+          Text(context.tr(AppText.accountConsentSince, {'date': '${DateFormat('d MMM yyyy').format(consentDate)}'})),
         const SizedBox(height: 8),
-        Text('"${ConsentText.statement}"',
+        Text('"${context.tr(AppText.consentStatement)}"',
             style: text.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
         const SizedBox(height: 8),
         MeekzButton(
           label: profile.consentAccepted
-              ? AccountText.withdraw
-              : AccountText.giveConsent,
+              ? context.tr(AppText.accountWithdraw)
+              : context.tr(AppText.accountGiveConsent),
           onPressed: _busy
               ? null
               : (profile.consentAccepted ? _withdraw : _giveConsent),
@@ -302,30 +304,49 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
               : Icons.check_circle_outline_rounded,
         ),
 
+        // ── App language (saved on this phone) ───────────────────────
+        const SizedBox(height: 28),
+        SectionHeader(title: context.tr(AppText.languageTitle)),
+        const SizedBox(height: 4),
+        Text(context.tr(AppText.languageHint), style: text.bodyMedium),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final language in LanguageCode.values)
+              ChoiceChip(
+                label: Text(languageName(language)),
+                selected: context.language == language,
+                onSelected: (_) => setInterfaceLanguage(ref, language),
+              ),
+          ],
+        ),
+
         // ── Privacy, sign out ────────────────────────────────────────
         const SizedBox(height: 28),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.privacy_tip_outlined),
-          title: const Text(AccountText.privacy),
+          title: Text(context.tr(AppText.privacyTitle)),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => context.push(MeekzRoutes.privacy),
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.logout_rounded),
-          title: const Text(AccountText.signOut),
+          title: Text(context.tr(AppText.signOut)),
           onTap: _busy ? null : _signOut,
         ),
 
         // ── Delete account ───────────────────────────────────────────
         const SizedBox(height: 28),
-        const SectionHeader(title: AccountText.deleteTitle),
+        SectionHeader(title: context.tr(AppText.accountDeleteTitle)),
         const SizedBox(height: 4),
-        Text(AccountText.deleteHint, style: text.bodyMedium),
+        Text(context.tr(AppText.accountDeleteHint), style: text.bodyMedium),
         const SizedBox(height: 8),
         MeekzButton(
-          label: AccountText.deleteAccount,
+          label: context.tr(AppText.accountDeleteAccount),
           onPressed: _busy ? null : _deleteAccount,
           variant: MeekzButtonVariant.danger,
           icon: Icons.delete_forever_rounded,
@@ -351,23 +372,23 @@ class _GiveConsentDialogState extends State<_GiveConsentDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text(AccountText.giveConsentTitle),
+      title: Text(context.tr(AppText.accountGiveConsentTitle)),
       content: CheckboxListTile(
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
         value: _ticked,
         onChanged: (v) => setState(() => _ticked = v ?? false),
-        title: const Text(AccountText.agreeBox),
-        subtitle: const Text(ConsentText.statement),
+        title: Text(context.tr(AppText.accountAgreeBox)),
+        subtitle: Text(context.tr(AppText.consentStatement)),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text(AccountText.cancel),
+          child: Text(context.tr(AppText.cancel)),
         ),
         TextButton(
           onPressed: _ticked ? () => Navigator.pop(context, true) : null,
-          child: const Text(AccountText.giveConsentConfirm),
+          child: Text(context.tr(AppText.accountGiveConsentConfirm)),
         ),
       ],
     );
@@ -397,7 +418,7 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
 
   Future<void> _delete() async {
     if (_password.text.isEmpty) {
-      setState(() => _problem = AccountText.passwordNeeded);
+      setState(() => _problem = context.tr(AppText.accountPasswordNeeded));
       return;
     }
     setState(() {
@@ -414,7 +435,7 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
       if (mounted) {
         setState(() {
           _working = false;
-          _problem = friendlyErrorMessage(e);
+          _problem = friendlyErrorMessage(e, context.language);
         });
       }
     }
@@ -425,20 +446,20 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
     return PopScope(
       canPop: !_working,
       child: AlertDialog(
-        title: const Text(AccountText.deleteAccountTitle),
+        title: Text(context.tr(AppText.accountDeleteAccountTitle)),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(AccountText.deleteAccountMessage),
+              Text(context.tr(AppText.accountDeleteAccountMessage)),
               const SizedBox(height: 12),
               TextField(
                 controller: _password,
                 obscureText: true,
                 enabled: !_working,
                 decoration:
-                    const InputDecoration(labelText: AccountText.password),
+                    InputDecoration(labelText: context.tr(AppText.password)),
               ),
               if (_problem != null) ...[
                 const SizedBox(height: 8),
@@ -456,85 +477,15 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
         actions: [
           TextButton(
             onPressed: _working ? null : () => Navigator.pop(context, false),
-            child: const Text(AccountText.cancel),
+            child: Text(context.tr(AppText.cancel)),
           ),
           TextButton(
             onPressed: _working ? null : _delete,
-            child: const Text(AccountText.deleteAccountConfirm,
+            child: Text(context.tr(AppText.accountDeleteAccountConfirm),
                 style: TextStyle(color: MeekzColors.danger)),
           ),
         ],
       ),
     );
   }
-}
-
-/// Text for the Account screen (gathered here for localisation later).
-abstract final class AccountText {
-  static const title = 'Account';
-  static const back = 'Back';
-  static const cancel = 'Cancel';
-
-  static const details = 'Your details';
-  static const name = 'Your name';
-  static const nameNeeded = 'Please enter your name.';
-  static const role = 'I am a';
-  static const email = 'Email address';
-  static const save = 'Save changes';
-  static const saved = 'Your details were saved.';
-
-  static const passwordTitle = 'Password';
-  static const passwordHint =
-      'We will email you a link to choose a new password.';
-  static const sendReset = 'Send password reset email';
-  static String resetSent(String email) =>
-      'A link to reset your password was sent to $email. Please check the '
-      'inbox and the spam folder.';
-
-  static const consentTitle = 'Consent';
-  static const consentGiven = 'Consent given';
-  static const consentWithdrawn =
-      'Consent withdrawn: new screenings are paused';
-  static String consentSince(String date) => 'Last changed on $date.';
-  static const withdraw = 'Withdraw consent';
-  static const withdrawTitle = 'Withdraw consent?';
-  static const withdrawMessage = 'New screenings will be blocked until you '
-      'give consent again. Results already saved stay in Meekz until you '
-      'delete them. You can also delete all your data now.';
-  static const withdrawOnly = 'Withdraw only';
-  static const withdrawAndDelete = 'Withdraw and delete all data';
-  static const withdrawnSaved = 'Consent withdrawn. New screenings are '
-      'paused.';
-  static const deleteAllTitle = 'Delete all data now?';
-  static const deleteAllMessage = 'This deletes every child profile, '
-      'including those in the Recycle Bin, and all of their screenings, '
-      'game results and reports. Your account stays, so you can sign in '
-      'again later. This cannot be undone.';
-  static const deleteAllConfirm = 'Delete all data';
-  static const allDeleted =
-      'Consent withdrawn and all child data deleted permanently.';
-  static const giveConsent = 'Give consent again';
-  static const giveConsentTitle = 'Give consent';
-  static const agreeBox = 'I have read and agree to this statement.';
-  static const giveConsentConfirm = 'Give consent';
-  static const consentSaved = 'Thank you. Consent was recorded.';
-
-  static const privacy = 'Privacy and about Meekz';
-  static const signOut = 'Sign out';
-
-  static const deleteTitle = 'Delete account';
-  static const deleteHint = 'Deletes your account, every child profile '
-      '(including the Recycle Bin) and all screenings and reports. This '
-      'cannot be undone.';
-  static const deleteAccount = 'Delete account and all data';
-  static const deleteAccountTitle = 'Delete your account?';
-  static const deleteAccountMessage = 'Everything you saved in Meekz will '
-      'be deleted permanently: your account, all child profiles, and all '
-      'screenings and reports. To confirm, please enter your password.';
-  static const password = 'Password';
-  static const passwordNeeded = 'Please enter your password.';
-  static const wrongPassword = ErrorText.wrongPassword;
-  static const deleteAccountConfirm = 'Delete everything';
-  static const accountDeleted =
-      'Your account and all data were deleted permanently.';
 }

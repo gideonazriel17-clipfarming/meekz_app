@@ -27,6 +27,17 @@ Set<String> _placeholders(String text) =>
 
 void main() {
   group('app text table', () {
+    test('no key is missing in any language (en, ms, zh)', () {
+      for (final lang in LanguageCode.values) {
+        final missing = AppText.values
+            .where((key) => !appTextTable(lang).containsKey(key))
+            .map((key) => key.name)
+            .toList();
+        expect(missing, isEmpty,
+            reason: '${lang.name} is missing: ${missing.join(', ')}');
+      }
+    });
+
     test('every key has non-empty text in en, ms and zh', () {
       for (final lang in LanguageCode.values) {
         for (final key in AppText.values) {
@@ -49,13 +60,12 @@ void main() {
 
     test('placeholders are filled from args', () {
       expect(
-        appText(LanguageCode.en, AppText.gameQuestionSummary,
-            {'practice': '2', 'scored': '10'}),
-        '2 practice + 10 questions',
+        appText(LanguageCode.en, AppText.privacyKeptBody, {'days': '30'}),
+        contains('deleted permanently 30 days later'),
       );
       expect(
-        appText(LanguageCode.zh, AppText.reportGeneratedOn, {'date': 'X'}),
-        '生成日期：X',
+        appText(LanguageCode.zh, AppText.forgotSent, {'email': 'a@b.test'}),
+        startsWith('如果 a@b.test 有对应的账户'),
       );
     });
 

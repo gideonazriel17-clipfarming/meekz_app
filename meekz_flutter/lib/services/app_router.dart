@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app_providers.dart';
-import 'friendly_error.dart';
 import '../screens/auth/consent_screen.dart';
 import '../screens/auth/privacy_screen.dart';
 import '../screens/auth/account_screen.dart';
@@ -16,6 +15,8 @@ import '../screens/assessment/assessment_menu_screen.dart';
 import '../screens/game/game_screen.dart';
 import '../screens/report/report_screen.dart';
 import '../screens/onboarding/onboarding_screen.dart';
+import 'app_strings.dart';
+import '../widgets/app_language_scope.dart';
 
 // Route name constants
 class MeekzRoutes {
@@ -155,12 +156,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(ErrorText.pageNotFound,
+                Text(context.tr(AppText.errorPageNotFound),
                     textAlign: TextAlign.center),
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () => context.go(MeekzRoutes.dashboard),
-                  child: const Text(ErrorText.backHome),
+                  child: Text(context.tr(AppText.errorBackHome)),
                 ),
               ],
             ),

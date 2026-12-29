@@ -8,6 +8,8 @@ import '../../services/app_providers.dart';
 import '../../services/app_router.dart';
 import '../../widgets/meekz_theme.dart';
 import '../../widgets/shared_widgets.dart';
+import '../../services/app_strings.dart';
+import '../../services/language_preference.dart';
 
 // ─── Onboarding data ─────────────────────────────────────────────────────────
 class _SlideData {
@@ -26,103 +28,31 @@ class _SlideData {
 }
 
 List<_SlideData> _slidesFor(LanguageCode lang) {
-  return switch (lang) {
-    LanguageCode.ms => const [
-        _SlideData(
-          emoji: '🌟',
-          title: 'Selamat Datang\nke Meekz',
-          body:
-              'Alat saringan berasaskan permainan yang membantu mengenal pasti petunjuk pembelajaran awal kanak-kanak berumur 6 hingga 8 tahun.',
-          cardColor: MeekzColors.pastelBlue,
-          accentColor: MeekzColors.literacy,
-        ),
-        _SlideData(
-          emoji: '🎮',
-          title: 'Seronok untuk kanak-kanak,\nBerguna untuk anda',
-          body:
-              'Permainan pendek merangkumi literasi, numerasi, dan tumpuan — selesai dalam beberapa minit sahaja.',
-          cardColor: MeekzColors.pastelGreen,
-          accentColor: MeekzColors.numeracy,
-        ),
-        _SlideData(
-          emoji: '📋',
-          title: 'Petunjuk pembelajaran awal',
-          body:
-              'Meekz menyediakan petunjuk awal untuk membimbing perbincangan dengan guru dan profesional yang berkelayakan.',
-          cardColor: MeekzColors.pastelYellow,
-          accentColor: MeekzColors.warning,
-        ),
-      ],
-    LanguageCode.zh => const [
-        _SlideData(
-          emoji: '🌟',
-          title: '欢迎使用 Meekz',
-          body: '一款趣味化筛查工具，帮助发现6至8岁儿童的早期学习相关指标。',
-          cardColor: MeekzColors.pastelBlue,
-          accentColor: MeekzColors.literacy,
-        ),
-        _SlideData(
-          emoji: '🎮',
-          title: '孩子觉得好玩，\n您获得洞察',
-          body: '涵盖读写、数学和注意力的简短互动游戏 — 几分钟即可完成。',
-          cardColor: MeekzColors.pastelGreen,
-          accentColor: MeekzColors.numeracy,
-        ),
-        _SlideData(
-          emoji: '📋',
-          title: '初步学习指标',
-          body: 'Meekz 提供初步指标，引导您与教师及合格专业人员展开讨论。',
-          cardColor: MeekzColors.pastelYellow,
-          accentColor: MeekzColors.warning,
-        ),
-      ],
-    LanguageCode.en => const [
-        _SlideData(
-          emoji: '🌟',
-          title: 'Welcome to Meekz',
-          body:
-              'A gentle, gamified screening tool that helps spot early learning-related indicators in children aged 6 to 8.',
-          cardColor: MeekzColors.pastelBlue,
-          accentColor: MeekzColors.literacy,
-        ),
-        _SlideData(
-          emoji: '🎮',
-          title: 'Fun for children,\nInsightful for you',
-          body:
-              'Short, engaging games across literacy, numeracy, and attention — completed in minutes, not hours.',
-          cardColor: MeekzColors.pastelGreen,
-          accentColor: MeekzColors.numeracy,
-        ),
-        _SlideData(
-          emoji: '📋',
-          title: 'Preliminary learning indicators',
-          body:
-              'Meekz provides preliminary indicators to guide conversations with teachers and qualified professionals.',
-          cardColor: MeekzColors.pastelYellow,
-          accentColor: MeekzColors.warning,
-        ),
-      ],
-  };
+  String t(AppText key) => appText(lang, key);
+  return [
+    _SlideData(
+      emoji: '🌟',
+      title: t(AppText.onboardingWelcomeTitle),
+      body: t(AppText.onboardingWelcomeBody),
+      cardColor: MeekzColors.pastelBlue,
+      accentColor: MeekzColors.literacy,
+    ),
+    _SlideData(
+      emoji: '🎮',
+      title: t(AppText.onboardingFunTitle),
+      body: t(AppText.onboardingFunBody),
+      cardColor: MeekzColors.pastelGreen,
+      accentColor: MeekzColors.numeracy,
+    ),
+    _SlideData(
+      emoji: '📋',
+      title: t(AppText.onboardingIndicatorsTitle),
+      body: t(AppText.onboardingIndicatorsBody),
+      cardColor: MeekzColors.pastelYellow,
+      accentColor: MeekzColors.warning,
+    ),
+  ];
 }
-
-// ── Localized button labels ─────────────────────────────────────────────────
-String _nextLabel(LanguageCode lang) => switch (lang) {
-      LanguageCode.ms => 'Seterusnya',
-      LanguageCode.zh => '下一步',
-      LanguageCode.en => 'Next',
-    };
-
-String _getStartedLabel(LanguageCode lang) => switch (lang) {
-      LanguageCode.ms => 'Mula',
-      LanguageCode.zh => '开始使用',
-      LanguageCode.en => 'Get Started',
-    };
-
-String _skipLabel(LanguageCode lang) => switch (lang) {
-      LanguageCode.ms => 'Langkau',
-      LanguageCode.zh => '跳过',
-      LanguageCode.en => 'Skip',
-    };
 
 // ─── Screen ──────────────────────────────────────────────────────────────────
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -170,25 +100,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   _LanguageButton(
                     label: 'EN',
                     selected: lang == LanguageCode.en,
-                    onTap: () => ref
-                        .read(selectedLanguageProvider.notifier)
-                        .state = LanguageCode.en,
+                    onTap: () => setInterfaceLanguage(ref, LanguageCode.en),
                   ),
                   const SizedBox(width: 8),
                   _LanguageButton(
                     label: 'BM',
                     selected: lang == LanguageCode.ms,
-                    onTap: () => ref
-                        .read(selectedLanguageProvider.notifier)
-                        .state = LanguageCode.ms,
+                    onTap: () => setInterfaceLanguage(ref, LanguageCode.ms),
                   ),
                   const SizedBox(width: 8),
                   _LanguageButton(
                     label: '中文',
                     selected: lang == LanguageCode.zh,
-                    onTap: () => ref
-                        .read(selectedLanguageProvider.notifier)
-                        .state = LanguageCode.zh,
+                    onTap: () => setInterfaceLanguage(ref, LanguageCode.zh),
                   ),
                 ],
               ),
@@ -231,8 +155,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   const SizedBox(height: 28),
                   MeekzButton(
                     label: _page == slides.length - 1
-                        ? _getStartedLabel(lang)
-                        : _nextLabel(lang),
+                        ? appText(lang, AppText.onboardingGetStarted)
+                        : appText(lang, AppText.onboardingNext),
                     onPressed: () => _next(slides),
                     icon: _page == slides.length - 1
                         ? Icons.arrow_forward_rounded
@@ -243,7 +167,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     TextButton(
                       onPressed: () => context.go(MeekzRoutes.auth),
                       child: Text(
-                        _skipLabel(lang),
+                        appText(lang, AppText.onboardingSkip),
                         style: GoogleFonts.quicksand(
                           color: MeekzColors.muted,
                           fontSize: 14,
