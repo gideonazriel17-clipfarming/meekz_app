@@ -371,7 +371,9 @@ const Map<AppText, String> _en = {
   AppText.gameStartActivity: 'Start Activity',
   AppText.gameInstructionsLiteracy: 'Your child will play Sound Catcher: two short rounds where they hear a sound or a word and tap the matching letter or picture. Each round starts with a practice turn. Read each prompt in the speech bubble aloud exactly as written. When a word appears on a card, do not read the card: your child reads it. Do not point to or hint at the answer.',
   AppText.gameInstructionsNumeracy: 'Your child will play three short number games: tapping the side that has more, tapping a number of objects and then the tick, and finding a number. Each round starts with a practice turn. Read each prompt in the speech bubble aloud exactly as written. Do not point, count along or hint at the answer.',
-  AppText.gameInstructionsAttention: 'Your child will see a star, a moon or a cloud, one at a time. They tap the star only, as quickly as they can, and do not tap the moon or the cloud. There are 3 practice pictures first. Please do not help during the game.',
+  AppText.gameInstructionsAttention: 'Your child will see a star, a moon or a cloud, one at a time. They tap the star only, as quickly as they can, and do not tap the moon or the cloud. There are 3 practice pictures first. Read each instruction on the screen aloud exactly as written. Please do not help during the game.',
+  AppText.gameReadAloudBubble: 'Adult: read the speech bubble aloud, exactly as written.',
+  AppText.gameReadAloudText: 'Adult: read this aloud, exactly as written.',
 
   // ── Report (screening's language) ─────────────────────────────────────────
   AppText.reportGenerating: 'Generating report…',

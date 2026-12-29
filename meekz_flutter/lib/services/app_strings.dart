@@ -346,6 +346,8 @@ enum AppText {
   gameInstructionsLiteracy,
   gameInstructionsNumeracy,
   gameInstructionsAttention,
+  gameReadAloudBubble,
+  gameReadAloudText,
 
   // ── Report (screening's language) ─────────────────────────────────────────
   reportGenerating,

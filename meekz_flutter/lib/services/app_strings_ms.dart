@@ -383,7 +383,9 @@ const Map<AppText, String> _ms = {
   AppText.gameStartActivity: 'Mulakan Aktiviti',
   AppText.gameInstructionsLiteracy: 'Anak anda akan bermain Penangkap Bunyi: dua pusingan pendek di mana mereka mendengar bunyi atau perkataan dan mengetik huruf atau gambar yang sepadan. Setiap pusingan bermula dengan giliran latihan. Bacakan setiap gesaan dalam belon kata dengan kuat, tepat seperti yang tertulis. Apabila perkataan muncul pada kad, jangan bacakan kad itu: anak anda yang membacanya. Jangan tunjuk atau beri petunjuk kepada jawapan.',
   AppText.gameInstructionsNumeracy: 'Anak anda akan bermain tiga permainan nombor yang pendek: mengetik bahagian yang lebih banyak, mengetik sejumlah objek dan kemudian tanda betul, dan mencari nombor. Setiap pusingan bermula dengan giliran latihan. Bacakan setiap gesaan dalam belon kata dengan kuat, tepat seperti yang tertulis. Jangan tunjuk, membilang bersama atau beri petunjuk kepada jawapan.',
-  AppText.gameInstructionsAttention: 'Anak anda akan melihat bintang, bulan atau awan, satu demi satu. Mereka mengetik bintang sahaja, secepat yang boleh, dan tidak mengetik bulan atau awan. Terdapat 3 gambar latihan dahulu. Sila jangan membantu semasa permainan.',
+  AppText.gameInstructionsAttention: 'Anak anda akan melihat bintang, bulan atau awan, satu demi satu. Mereka mengetik bintang sahaja, secepat yang boleh, dan tidak mengetik bulan atau awan. Terdapat 3 gambar latihan dahulu. Bacakan setiap arahan pada skrin dengan kuat, tepat seperti yang tertulis. Sila jangan membantu semasa permainan.',
+  AppText.gameReadAloudBubble: 'Orang dewasa: bacakan belon kata dengan kuat, tepat seperti yang tertulis.',
+  AppText.gameReadAloudText: 'Orang dewasa: bacakan ini dengan kuat, tepat seperti yang tertulis.',
 
   // ── Report (screening's language) ─────────────────────────────────────────
   // Same wording as the 24 Dec report text (ReportText), now in the table.

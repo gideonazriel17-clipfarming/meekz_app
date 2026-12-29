@@ -639,3 +639,40 @@ class ErrorBody extends StatelessWidget {
     );
   }
 }
+
+// ─── ReadAloudHint ───────────────────────────────────────────────────────────
+// Meekz has no audio yet (no audio package; PromptAudio is a silent
+// player), so during the games the adult reads each prompt aloud. This line
+// says so on every game screen, in the game's language.
+class ReadAloudHint extends StatelessWidget {
+  const ReadAloudHint({super.key, this.bubble = false});
+
+  /// True under a speech bubble ("read the speech bubble aloud"), false
+  /// under an instruction or message ("read this aloud").
+  final bool bubble;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(Icons.record_voice_over_rounded,
+            size: 16, color: MeekzColors.muted),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            context.tr(bubble
+                ? AppText.gameReadAloudBubble
+                : AppText.gameReadAloudText),
+            textAlign: TextAlign.center,
+            style: GoogleFonts.quicksand(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: MeekzColors.muted,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

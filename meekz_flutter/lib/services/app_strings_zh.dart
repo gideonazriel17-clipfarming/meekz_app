@@ -335,7 +335,9 @@ const Map<AppText, String> _zh = {
   AppText.gameStartActivity: '开始活动',
   AppText.gameInstructionsLiteracy: '您的孩子将玩“声音捕手”：共两个简短回合，孩子听到一个音或一个词后，点按对应的字母或图片。每个回合先有一次练习。请按照对话框中的文字原样大声读出每个提示。卡片上出现词语时，请不要读卡片，由孩子自己读。请不要指出或暗示答案。',
   AppText.gameInstructionsNumeracy: '您的孩子将玩三个简短的数字游戏：点按数量较多的一边、点按指定数量的物品后再点按勾号、以及找出一个数字。每个回合先有一次练习。请按照对话框中的文字原样大声读出每个提示。请不要指出、跟着数或暗示答案。',
-  AppText.gameInstructionsAttention: '您的孩子会逐一看到星星、月亮或云朵。孩子只需尽快点按星星，不要点按月亮或云朵。开始前有 3 张练习图片。游戏过程中请不要提供帮助。',
+  AppText.gameInstructionsAttention: '您的孩子会逐一看到星星、月亮或云朵。孩子只需尽快点按星星，不要点按月亮或云朵。开始前有 3 张练习图片。请按原文大声读出屏幕上的每条说明。游戏过程中请不要提供帮助。',
+  AppText.gameReadAloudBubble: '成人：请按原文大声读出对话框中的文字。',
+  AppText.gameReadAloudText: '成人：请按原文大声读出这段文字。',
 
   // ── Report (screening's language) ─────────────────────────────────────────
   // Same wording as the 24 Dec report text (ReportText), now in the table.

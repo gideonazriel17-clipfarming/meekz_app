@@ -6,6 +6,7 @@ import '../../game_content/game_instructions.dart';
 import '../../game_content/go_no_go.dart';
 import '../../models/app_enums.dart';
 import '../../widgets/meekz_theme.dart';
+import '../../widgets/shared_widgets.dart';
 
 /// Returns elapsed milliseconds. Tests pass a fake clock; the app uses a
 /// [Stopwatch].
@@ -402,7 +403,9 @@ class _Intro extends StatelessWidget {
               textAlign: TextAlign.center, style: TextStyle(fontSize: 48)),
           const SizedBox(height: 20),
           Text(text, textAlign: TextAlign.center, style: style),
-          const SizedBox(height: 32),
+          const SizedBox(height: 12),
+          const ReadAloudHint(),
+          const SizedBox(height: 20),
           ElevatedButton.icon(
             onPressed: onStart,
             icon: const Icon(Icons.play_arrow_rounded),
@@ -442,6 +445,8 @@ class _Message extends StatelessWidget {
                     color: MeekzColors.ink,
                   ),
             ),
+            const SizedBox(height: 12),
+            const ReadAloudHint(),
           ],
         ),
       ),

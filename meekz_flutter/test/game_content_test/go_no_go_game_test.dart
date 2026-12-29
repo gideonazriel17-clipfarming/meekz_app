@@ -6,6 +6,7 @@ import 'package:meekz/game_content/game_instructions.dart';
 import 'package:meekz/game_content/go_no_go.dart';
 import 'package:meekz/models/app_enums.dart';
 import 'package:meekz/screens/game/go_no_go_game.dart';
+import 'package:meekz/services/app_strings.dart';
 
 const _start = 'Start';
 final _text = GoNoGoText.forLanguage(LanguageCode.en, startButton: _start);
@@ -112,6 +113,8 @@ void main() {
       expect(_stimulus(s), findsNothing);
     }
     expect(h.instructions, [InstructionKey.goNoGoPracticeIntro]);
+    // No audio yet: the adult is told to read the introduction aloud.
+    expect(find.text(en(AppText.gameReadAloudText)), findsOneWidget);
   });
 
   testWidgets('practice gives feedback for each kind of response',
@@ -301,3 +304,5 @@ void main() {
     }
   });
 }
+
+String en(AppText key) => appText(LanguageCode.en, key);

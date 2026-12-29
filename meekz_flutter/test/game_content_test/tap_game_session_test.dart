@@ -10,6 +10,8 @@ import 'package:meekz/game_content/tap_target_items.dart';
 import 'package:meekz/models/app_enums.dart';
 import 'package:meekz/screens/game/tap_game_session.dart';
 import 'package:meekz/services/prompt_audio.dart';
+import 'package:meekz/services/app_strings.dart';
+import 'package:meekz/widgets/shared_widgets.dart';
 
 const _text = TapGameText(
   startButton: 'Start',
@@ -157,6 +159,8 @@ void main() {
       expect(find.text(_say(InstructionKey.tapLettersTitle)), findsOneWidget);
       expect(find.text(_say(InstructionKey.tapLettersIntro)), findsOneWidget);
       expect(game.audio.played, ['ins_en_tap_letters_intro']);
+      // No audio yet: the adult is told to read the introduction aloud.
+      expect(find.byType(ReadAloudHint), findsOneWidget);
     });
 
     testWidgets('shows large letter tiles in the shuffled order, and plays '
@@ -169,6 +173,8 @@ void main() {
       expect(find.text('Tap the letter that makes the /m/ sound.'),
           findsOneWidget);
       expect(game.audio.played.last, 'snd_en_p_m');
+      // ...and, during a turn, to read the speech bubble aloud.
+      expect(find.text(en(AppText.gameReadAloudBubble)), findsOneWidget);
       final xs = [
         for (final id in slot.displayedOptions) tester.getCenter(game.tile(id)),
       ];
@@ -482,3 +488,5 @@ void main() {
     });
   });
 }
+
+String en(AppText key) => appText(LanguageCode.en, key);

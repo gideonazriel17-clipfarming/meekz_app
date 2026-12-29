@@ -14,6 +14,7 @@ import '../../widgets/meekz_buddy.dart';
 import '../../widgets/meekz_theme.dart';
 import 'go_no_go_game.dart' show MillisecondClock;
 import 'tap_tiles.dart';
+import '../../widgets/shared_widgets.dart';
 
 export 'tap_tiles.dart' show TapTargetTile;
 
@@ -483,7 +484,9 @@ class _TapGameSessionState extends State<TapGameSession> {
           _progress(context),
           const SizedBox(height: 12),
           _SpeechRow(accent: _accent, child: bubbleText),
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
+          const ReadAloudHint(bubble: true),
+          const SizedBox(height: 8),
           if (!between && item.cardText != null) ...[
             Center(
               child: Container(
@@ -703,6 +706,8 @@ class _Announcement extends StatelessWidget {
                 ),
               ),
             ),
+            const SizedBox(height: 8),
+            const ReadAloudHint(),
             if (button != null) ...[
               const SizedBox(height: 28),
               ElevatedButton.icon(

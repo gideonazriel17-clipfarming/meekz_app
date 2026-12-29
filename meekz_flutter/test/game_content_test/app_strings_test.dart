@@ -149,6 +149,27 @@ void main() {
       }
     });
 
+    test('every game tells the adult to read the prompts aloud (no audio)',
+        () {
+      const aloud = {
+        LanguageCode.en: 'aloud',
+        LanguageCode.ms: 'dengan kuat',
+        LanguageCode.zh: '大声',
+      };
+      for (final key in [
+        AppText.gameInstructionsLiteracy,
+        AppText.gameInstructionsNumeracy,
+        AppText.gameInstructionsAttention,
+        AppText.gameReadAloudBubble,
+        AppText.gameReadAloudText,
+      ]) {
+        aloud.forEach((lang, word) {
+          expect(appText(lang, key), contains(word),
+              reason: '${lang.name} ${key.name}');
+        });
+      }
+    });
+
     test('dates follow the language', () {
       final date = DateTime(2026, 12, 18);
       expect(formatDate(LanguageCode.en, date), '18 Dec 2026');
